@@ -1,6 +1,7 @@
 package com.kova.notifications.infrastructure;
 
 import com.kova.notifications.application.EmailSender;
+import com.kova.notifications.application.EmailTemplates;
 import com.kova.shared.messaging.ConsumerQueues;
 import com.kova.shared.messaging.ConsumerSupport;
 import com.kova.shared.messaging.EventEnvelope;
@@ -16,8 +17,6 @@ import org.springframework.amqp.rabbit.annotation.RabbitListener;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.context.annotation.Profile;
-import org.thymeleaf.TemplateEngine;
-import org.thymeleaf.context.Context;
 import tools.jackson.databind.JsonNode;
 
 /**
@@ -32,9 +31,9 @@ class KycResultEmailListener {
 
     private final ConsumerSupport consumerSupport;
     private final EmailSender email;
-    private final TemplateEngine templates;
+    private final EmailTemplates templates;
 
-    KycResultEmailListener(ConsumerSupport consumerSupport, EmailSender email, TemplateEngine templates) {
+    KycResultEmailListener(ConsumerSupport consumerSupport, EmailSender email, EmailTemplates templates) {
         this.consumerSupport = consumerSupport;
         this.email = email;
         this.templates = templates;
@@ -55,12 +54,11 @@ class KycResultEmailListener {
         JsonNode p = envelope.payload();
         boolean verified = envelope.type().equals("vendor.kyc-verified");
         Map<String, Object> vars = new HashMap<>();
-        vars.put("verified", verified);
         vars.put("storeName", p.get("storeName").asString());
-        vars.put("reason", p.has("reason") ? p.get("reason").asString() : null);
-        Context context = new Context();
-        context.setVariables(vars);
-        String subject = verified ? "You're verified: start selling on Kova" : "We couldn't verify your identity";
-        email.send(p.get("email").asString(), subject, templates.process("email/kyc-result", context));
+        vars.put("reason", p.has("reason") && !p.get("reason").isNull() ? p.get("reason").asString() : "The details didn't match.");
+        vars.put("onboardingUrl", templates.siteUrl() + "/vendor/onboarding");
+        String subject = verified ? "You're verified: start selling on Kova" : "We couldn't verify your identity yet";
+        String template = verified ? "kyc-verified" : "kyc-rejected";
+        email.send(p.get("email").asString(), subject, templates.render(template, vars));
     }
 }

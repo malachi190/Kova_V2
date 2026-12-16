@@ -359,7 +359,7 @@ sequenceDiagram
 
 - Provider down → `KycProviderUnavailableException` → retries 10s/1m/5m → DLQ; status stays `PENDING`.
 - Bank account: resolved and matched **in the request** (`NameMatcher`: first and last name as whole words, any order, accents/case ignored), then a transfer recipient is created. A verified account cannot be changed yet (`BANK_ACCOUNT_SET`); changing it needs OTP + review, added with withdrawals (Phase 2).
-- Providers are interfaces chosen by config (ADR 0006). **Simulator rules** (last digit decides):
+- Providers are interfaces chosen by config (ADR 0006). The simulators **accept any 11-digit BVN and any 10-digit account number** (account name = the vendor's own name), so made-up numbers work while testing (owner decision 2026-12-16). With `kova.kyc.simulated-failures` / `kova.banking.simulated-failures` = `true` (only in `application-test.yml`) the last digit decides instead:
 
 | Simulator | `…0` | `…9` | `…8` | other |
 |---|---|---|---|---|
@@ -527,7 +527,9 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - **In-app:** `notifications` table + unread count (bell icon).
 - **PDF receipt** after payment: OpenPDF from an HTML template → R2 → link in the email.
 
-**Implemented (Phase 1):** `Notifier` (module API) for codes sent during the request (ADR 0005); `SmtpEmailSender` with Thymeleaf templates in `templates/email/`; worker consumer `notifications.vendor-kyc` emails KYC results.
+**Implemented (Phase 1):** `Notifier` (module API) for codes sent during the request (ADR 0005); `SmtpEmailSender`; worker consumer `notifications.vendor-kyc` emails KYC results (`kyc-verified` / `kyc-rejected`, with a link back to `/vendor/onboarding`).
+
+**Email templates: React Email → Thymeleaf.** Designed in `emails/` (React Email 6, `pnpm dev` = live preview on :3001 with sample data). `pnpm export` renders each component to `backend/src/main/resources/templates/email/<name>.html`, which `EmailTemplates` fills at send time: text placeholders are Thymeleaf inline expressions (`[[${code}]]`, escaped), links are written `href="${x}"` and rewritten to `th:href`. The generated HTML is committed (the backend never runs Node); CI fails if it is stale. Layout: forest header with the logo, white card, footer with why you got it. The logo (`resources/email/kova-logo.png`, 2×) is attached inline as `cid:kova-logo`, so it shows without remote images. System fonts only (web fonts don't load in Gmail/Outlook). Templates: `otp`, `kyc-verified`, `kyc-rejected`.
 
 ---
 
@@ -673,6 +675,7 @@ The **app never runs in a container.** It runs on a JDK. Docker Compose is for b
 | Run worker | `./mvnw spring-boot:run -Dspring-boot.run.profiles=worker,local` (port 8081, Actuator only) |
 | Tests | `./mvnw test` in `backend/`: unit (`*Test`, `*Tests`) + Testcontainers integration (`*IT`). Needs Docker |
 | Frontend | `pnpm install` then `pnpm dev` in `frontend/` (port 3000). Copy `.env.example` to `.env.local` (`KOVA_API_URL=http://localhost:8080`). After an API change: `./mvnw verify` (writes `docs/api/openapi.json`) then `pnpm gen:api` |
+| Email templates | `cd emails && pnpm install && pnpm dev` (preview at http://localhost:3001). After a change: `pnpm export`, commit the HTML |
 | Admin account | `./mvnw spring-boot:run -Dspring-boot.run.profiles=cli,local -Dspring-boot.run.arguments="create-admin --email=you@example.com"`. Prints password + TOTP secret once |
 | Codes in dev | Emails arrive in Mailpit, http://localhost:8025 |
 | Real email locally | Optional `backend/.env` (git-ignored) with `KOVA_SMTP_*`, `KOVA_SMTP_AUTH=true`, `KOVA_SMTP_STARTTLS=true`, `KOVA_MAIL_FROM`. Start with `set -a; . backend/.env; set +a` before `java -jar`/`./mvnw`. Resend without a verified domain sends only from `onboarding@resend.dev` and only to the Resend account's own address. If ports 587/465 are blocked (some ISPs), use Resend's port **2587** |

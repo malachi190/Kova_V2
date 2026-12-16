@@ -4,6 +4,7 @@ import com.kova.vendor.application.BankingProvider;
 import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
@@ -12,7 +13,8 @@ import org.springframework.stereotype.Component;
  * Stand-in for Paystack's bank endpoints until there are keys ({@code kova.banking.provider=simulated}).
  * <p>
  * Account lookup pretends to be the bank: the holder of an account a vendor is adding is that vendor
- * (surname first, the way many banks print it). The last digit of the account number changes that:
+ * (surname first, the way many banks print it), for any 10-digit number. With
+ * {@code kova.banking.simulated-failures=true} (integration tests) the last digit can change that:
  * <pre>
  *   ...0  account not found
  *   ...9  belongs to someone else (name mismatch)
@@ -44,9 +46,11 @@ class SimulatedBankingProvider implements BankingProvider {
             new Bank("057", "Zenith Bank"));
 
     private final JdbcClient jdbc;
+    private final boolean failures;
 
-    SimulatedBankingProvider(JdbcClient jdbc) {
+    SimulatedBankingProvider(JdbcClient jdbc, @Value("${kova.banking.simulated-failures:false}") boolean failures) {
         this.jdbc = jdbc;
+        this.failures = failures;
     }
 
     @Override
@@ -57,10 +61,10 @@ class SimulatedBankingProvider implements BankingProvider {
     @Override
     public Optional<String> resolveAccountName(String bankCode, String accountNumber) {
         char last = accountNumber.charAt(accountNumber.length() - 1);
-        if (last == '0') {
+        if (failures && last == '0') {
             return Optional.empty();
         }
-        if (last == '9') {
+        if (failures && last == '9') {
             return Optional.of("ADEBAYO CHUKWUEMEKA BELLO");
         }
         return jdbc.sql("""

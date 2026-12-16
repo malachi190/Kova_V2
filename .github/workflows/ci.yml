@@ -43,6 +43,28 @@ jobs:
           name: surefire-reports
           path: backend/target/surefire-reports
 
+  emails:
+    name: Email templates
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: emails
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+        with:
+          package_json_file: emails/package.json
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: emails/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile
+      - run: pnpm typecheck
+      # The backend sends the generated HTML; it must match the React Email source.
+      - name: Generated templates are up to date
+        run: pnpm export && git diff --exit-code -- ../backend/src/main/resources/templates/email
+
   frontend:
     name: Frontend types + build
     runs-on: ubuntu-latest

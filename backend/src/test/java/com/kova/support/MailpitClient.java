@@ -32,6 +32,12 @@ public class MailpitClient {
         return http.get().uri("/api/v1/message/{id}", id).retrieve().body(JsonNode.class).get("Text").asString();
     }
 
+    /** HTML body of the newest matching message. */
+    public String latestHtml(String to, String subjectPart) {
+        String id = latest(to, subjectPart).get("ID").asString();
+        return http.get().uri("/api/v1/message/{id}", id).retrieve().body(JsonNode.class).get("HTML").asString();
+    }
+
     /** The 6-digit code in the newest OTP email to this address. */
     public String latestEmailCode(String email) {
         return extractCode(latest(email, "is your Kova code").get("Subject").asString());

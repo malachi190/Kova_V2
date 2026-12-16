@@ -54,7 +54,8 @@ class VendorOnboardingIT extends IntegrationTest {
 
         Response verified = awaitKyc(token, "VERIFIED");
         assertThat(verified.body().get("canSell").asBoolean()).isTrue();
-        assertThat(mailpit.latest(email, "You're verified")).isNotNull();
+        String html = mailpit.latestHtml(email, "You're verified");
+        assertThat(html).contains("Add payout account").contains("/vendor/onboarding\"").doesNotContain("[[$").doesNotContain("${");
 
         Response bank = api.post("/api/v1/vendor/bank-account",
                 Map.of("bankCode", "058", "accountNumber", "0123456781"), token);

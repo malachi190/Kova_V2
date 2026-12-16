@@ -30,6 +30,10 @@ kova:
       kyc-submit: { capacity: 10000, period: 1m }
       bank-set:   { capacity: 10000, period: 1m }
       test-tight: { capacity: 2, period: 1h }
+  kyc:
+    simulated-failures: true      # last digit of BVN / account number picks failures (SYSTEM.md §8.4)
+  banking:
+    simulated-failures: true
   messaging:
     retry-delays: 200ms, 200ms, 200ms
     relay-interval: 100ms
