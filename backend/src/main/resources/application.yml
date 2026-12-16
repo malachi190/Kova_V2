@@ -69,6 +69,13 @@ spring:
     port: ${KOVA_SMTP_PORT:1025}
     username: ${KOVA_SMTP_USER:}
     password: ${KOVA_SMTP_PASSWORD:}
+    properties:                                  # real providers (Resend, Brevo, …) need login + TLS on 587
+      mail.smtp.auth: ${KOVA_SMTP_AUTH:true}
+      mail.smtp.starttls.enable: ${KOVA_SMTP_STARTTLS:true}
+      mail.smtp.starttls.required: ${KOVA_SMTP_STARTTLS:true}
+      mail.smtp.connectiontimeout: 5000          # ms; a stuck provider must not hang a sign-in request
+      mail.smtp.timeout: 5000
+      mail.smtp.writetimeout: 5000
 
   thymeleaf:
     check-template-location: false                # templates are for emails/PDFs, not web pages

@@ -5,6 +5,11 @@ spring:
   data:
     redis:
       port: 6380                                  # compose port, avoids a WSL-native Redis on 6379
+  mail:                                           # Mailpit: no login, no TLS
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.enable: false
+      mail.smtp.starttls.required: false
 
 kova:
   security:

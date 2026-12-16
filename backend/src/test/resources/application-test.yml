@@ -1,5 +1,10 @@
 # Integration tests run both roles in one process, with fast timers.
 spring:
+  mail:                                           # Mailpit: no login, no TLS
+    properties:
+      mail.smtp.auth: false
+      mail.smtp.starttls.enable: false
+      mail.smtp.starttls.required: false
   rabbitmq:
     listener:
       simple:

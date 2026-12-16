@@ -604,7 +604,7 @@ Brief: modern, young, stands out, green in it. Kova is **a marketplace with escr
 
 - **Type:** **Unbounded** (display, 500/700, tight tracking) for headings and numbers; **Figtree** (body). Both via `next/font` (self-hosted, subset, `swap`). Body 16px+, inputs 16px (no iOS zoom).
 - **Shape:** pill buttons (`h-12`, `lg` `h-14`), 12–14px inputs, 24px panels. No borders on panels; a 5% ring instead.
-- **Logo:** `components/brand/logo.tsx`, a padlock that is also a shopping bag (money locked while you shop) + lowercase "kova" wordmark. Tones: forest (on light) and sun (on dark).
+- **Logo:** `components/brand/logo.tsx`, a shopping cart whose basket is a padlock (sun shackle, keyhole) + lowercase "kova" wordmark. Tones: forest (on light) and sun (on dark). Favicon `src/app/icon.svg` (same drawing), iOS home-screen icon `src/app/apple-icon.png` (180px).
 - **Picture:** `components/brand/escrow-scene.tsx`, a Kova listing from a verified seller with a "Buy safely" button and the "₦… held" badge. Hero of the home page and the auth side panel.
 - **Motion:** one orchestrated moment (the listing's parts appear in turn on the home page, then the badge drops in); otherwise `animate-rise` on new content, `animate-pop` on code digits and completed steps, `scale(.98)` on press. All off under `prefers-reduced-motion`.
 - **Components:** `components/form.tsx`: `Field`, `PasswordField` (show/hide), `CodeInput` (one real input drawn as 6 boxes, so paste and autofill work), `SubmitButton` (spinner), `ErrorAlert`, `FormHeading`.
@@ -749,7 +749,7 @@ Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0
 - Paystack **settlement settings**: funds must stay in the Paystack balance for transfers.
 - Whether **stamp duty also applies to incoming payments** of ₦10,000 or more (affects the margin).
 - Which KYC provider (EaseID / Dojah / Prembly) to keep after the trials.
-- Email provider (Resend vs Brevo).
+- **Email (2026-12-16):** sending provider Resend or Brevo (both are send-only; neither hosts mailboxes). Official mailboxes (hello@, support@) need a separate host, e.g. Zoho Mail. Kova only needs SMTP: set `KOVA_SMTP_*` + `KOVA_MAIL_FROM`; login + STARTTLS are on by default (`KOVA_SMTP_AUTH`, `KOVA_SMTP_STARTTLS`), off in the `local`/`test` profiles for Mailpit. Needs SPF + DKIM on the domain.
 - **Local object storage:** MinIO images are no longer published. Pick an S3-compatible replacement for `compose.dev.yml` (RustFS or SeaweedFS both pull fine) before Phase 2 receipts/evidence uploads.
 - **Real providers** (ADR 0006): pick and wire the KYC provider (`kova.kyc.provider`), Paystack for bank list / account resolve / transfer recipients (`kova.banking.provider`, with the Phase 2 Paystack client). Simulators must be off in prod.
 - **Client IP behind the BFF:** with Next.js (Vercel) in front, Spring sees the Vercel server's IP, so per-IP rate limits would lump users together. Before launch: forward the real client IP from the BFF and trust it only from known proxies (Caddy `trusted_proxies`).
