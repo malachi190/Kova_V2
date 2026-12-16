@@ -1,0 +1,24 @@
+import type { NextConfig } from "next";
+
+/** Where the Spring Boot API listens. Server-side only; the browser never sees it. */
+const KOVA_API_URL = process.env.KOVA_API_URL ?? "http://localhost:8080";
+
+const nextConfig: NextConfig = {
+  cacheComponents: true,
+  partialPrefetching: true,
+  turbopack: {
+    rules: {
+      "*.css": {
+        loaders: ["@tailwindcss/turbopack"],
+        as: "*.css",
+      },
+    },
+  },
+  // The browser calls /api/v1/* on this origin and Next forwards it to Spring: one origin, no CORS.
+  // Sign-in, refresh and sign-out go through the BFF route handlers in src/app/api/auth instead.
+  async rewrites() {
+    return [{ source: "/api/v1/:path*", destination: `${KOVA_API_URL}/api/v1/:path*` }];
+  },
+};
+
+export default nextConfig;

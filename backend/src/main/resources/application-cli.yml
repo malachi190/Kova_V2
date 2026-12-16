@@ -1,0 +1,8 @@
+# Role: cli. One-off commands (e.g. create-admin), then exit. No web server, no background work.
+spring:
+  main:
+    web-application-type: none
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false

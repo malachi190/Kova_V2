@@ -1,0 +1,124 @@
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "shadcn/tailwind.css";
+
+/*
+ * Kova design tokens (SYSTEM.md §18.1). Light only for now.
+ * forest = brand ground, leaf = actions, sun = the one sharp accent, mint = soft surfaces.
+ */
+@theme inline {
+  --font-sans: var(--font-figtree), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-unbounded), var(--font-figtree), ui-sans-serif, sans-serif;
+  --font-heading: var(--font-display);
+
+  --color-forest: var(--forest);
+  --color-forest-soft: var(--forest-soft);
+  --color-leaf: var(--leaf);
+  --color-sun: var(--sun);
+  --color-mint: var(--mint);
+  --color-ink: var(--foreground);
+
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+
+  --radius-sm: calc(var(--radius) * 0.5);
+  --radius-md: calc(var(--radius) * 0.75);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --radius-2xl: calc(var(--radius) * 1.8);
+  --radius-3xl: calc(var(--radius) * 2.4);
+  --radius-4xl: calc(var(--radius) * 3);
+
+  --animate-rise: rise 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+  --animate-pop: pop 0.18s ease-out both;
+  --animate-drop: drop 0.6s cubic-bezier(0.3, 1.4, 0.5, 1) both;
+}
+
+:root {
+  --forest: #0b3b2c;
+  --forest-soft: #14523d;
+  --leaf: #0a7f4b;
+  --sun: #ffd23f;
+  --mint: #dcf5e6;
+
+  --background: #f6f8f4;
+  --foreground: #0f1a14;
+  --card: #ffffff;
+  --card-foreground: #0f1a14;
+  --popover: #ffffff;
+  --popover-foreground: #0f1a14;
+  --primary: #0a7f4b;
+  --primary-foreground: #ffffff;
+  --secondary: #dcf5e6;
+  --secondary-foreground: #0b3b2c;
+  --muted: #eef2ec;
+  --muted-foreground: #56665d;
+  --accent: #dcf5e6;
+  --accent-foreground: #0b3b2c;
+  --destructive: #c4261b;
+  --border: #dfe6dc;
+  --input: #cfd9cc;
+  --ring: #0a7f4b;
+  --radius: 0.875rem;
+}
+
+@keyframes rise {
+  from { opacity: 0; transform: translateY(14px); }
+}
+@keyframes pop {
+  from { transform: scale(0.8); }
+}
+@keyframes drop {
+  from { opacity: 0; transform: translateY(-18px) rotate(-4deg); }
+}
+
+@layer base {
+  * {
+    @apply border-border outline-ring/50;
+  }
+  html {
+    @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    @apply bg-background text-foreground antialiased;
+    overflow-x: clip;
+  }
+  h1, h2, h3 {
+    @apply font-display text-balance;
+    letter-spacing: -0.02em;
+    line-height: 1.08;
+  }
+  h3 {
+    letter-spacing: -0.005em;
+    word-spacing: 0.08em;
+  }
+  ::selection {
+    background: var(--sun);
+    color: var(--forest);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-delay: 0ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
