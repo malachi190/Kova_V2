@@ -1,1 +1,2 @@
 org.springframework.context.ApplicationListener=com.kova.shared.config.RoleGuard
+org.springframework.boot.diagnostics.FailureAnalyzer=com.kova.shared.config.DatabaseUnavailableFailureAnalyzer

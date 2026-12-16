@@ -12,7 +12,7 @@ import org.testcontainers.utility.DockerImageName;
 /**
  * Real Postgres, RabbitMQ, Redis and Mailpit in Docker for integration tests. Same versions as
  * infra/compose.dev.yml. {@code @ServiceConnection} wires their random ports into Spring; Mailpit is
- * wired by hand ({@link #mailpitProperties}). Tests read sent emails and SMS through {@code MailpitClient}.
+ * wired by hand ({@link #mailpitProperties}). Tests read sent emails through {@code MailpitClient}.
  */
 @TestConfiguration(proxyBeanMethods = false)
 public class TestcontainersConfiguration {

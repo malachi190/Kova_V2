@@ -5,6 +5,7 @@ import io.github.bucket4j.BucketConfiguration;
 import io.github.bucket4j.ConsumptionProbe;
 import io.github.bucket4j.distributed.proxy.ProxyManager;
 import java.time.Duration;
+import java.util.function.Supplier;
 
 /**
  * Token-bucket rate limiting (Bucket4j) with the buckets stored in Redis, so every API instance shares
@@ -15,12 +16,27 @@ import java.time.Duration;
  */
 public class RateLimiter {
 
-    private final ProxyManager<String> buckets;
+    private final Supplier<ProxyManager<String>> connect;
     private final RateLimitProperties properties;
+    private volatile ProxyManager<String> buckets;
 
-    public RateLimiter(ProxyManager<String> buckets, RateLimitProperties properties) {
-        this.buckets = buckets;
+    /** @param connect opens the Redis-backed bucket store; called on first use, again after a failure */
+    public RateLimiter(Supplier<ProxyManager<String>> connect, RateLimitProperties properties) {
+        this.connect = connect;
         this.properties = properties;
+    }
+
+    private ProxyManager<String> buckets() {
+        ProxyManager<String> current = buckets;
+        if (current == null) {
+            synchronized (this) {
+                if (buckets == null) {
+                    buckets = connect.get(); // throws while Redis is down; nothing is cached then
+                }
+                current = buckets;
+            }
+        }
+        return current;
     }
 
     /**
@@ -35,7 +51,7 @@ public class RateLimiter {
         BucketConfiguration config = BucketConfiguration.builder()
                 .addLimit(Bandwidth.builder().capacity(p.capacity()).refillGreedy(p.capacity(), p.period()).build())
                 .build();
-        ConsumptionProbe probe = buckets.builder()
+        ConsumptionProbe probe = buckets().builder()
                 .build("rl:" + policy + ":" + key, () -> config)
                 .tryConsumeAndReturnRemaining(1);
         if (!probe.isConsumed()) {

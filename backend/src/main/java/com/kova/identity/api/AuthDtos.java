@@ -31,7 +31,7 @@ public final class AuthDtos {
     }
 
     public record LoginRequest(
-            @NotBlank @Size(max = 254) @Schema(description = "Email or verified phone number") String identifier,
+            @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 128) String password) {
     }
 

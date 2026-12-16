@@ -4,17 +4,17 @@
 - Date: 2026-12-16
 
 ## Context
-KYC (EaseID / Dojah / Prembly), bank lookups and payout recipients (Paystack), and SMS (Termii) all need
+KYC (EaseID / Dojah / Prembly) and bank lookups and payout recipients (Paystack) need
 accounts and keys that the project does not have yet (owner instruction, Phase 1). Onboarding still has
 to work end to end, locally and in tests.
 
 ## Decision
 - Each provider is an interface owned by the module that uses it: `KycProvider` and `BankingProvider`
-  (vendor), `SmsSender` and `EmailSender` (notifications).
+  (vendor), `EmailSender` (notifications); `SmsSender` joins it when SMS is added (owner decision: later).
 - The implementation is chosen by config with `@ConditionalOnProperty`: `kova.kyc.provider`,
-  `kova.banking.provider`, `kova.sms.provider`. Today: `simulated`, `simulated`, `mailpit`.
+  `kova.banking.provider`. Today: `simulated`, `simulated`.
 - Simulators are deterministic so every path can be tried by hand: the last digit of the BVN or account
-  number picks the outcome (SYSTEM.md §8.4). The SMS simulator delivers to Mailpit as an email.
+  number picks the outcome (SYSTEM.md §8.4).
 - Temporary provider failures throw (`KycProviderUnavailableException`) so the queue retries; definite
   answers are returned as values.
 

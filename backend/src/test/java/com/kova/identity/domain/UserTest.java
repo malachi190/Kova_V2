@@ -49,16 +49,6 @@ class UserTest {
     }
 
     @Test
-    void changingPhoneDropsVerification() {
-        User user = User.pendingVendor("a@b.ng", "+2348031234567", "h", now);
-        user.verifyPhone(now);
-        user.changePhone("+2348031234567", now);
-        assertThat(user.isPhoneVerified()).isTrue();
-        user.changePhone("+2349031234567", now);
-        assertThat(user.isPhoneVerified()).isFalse();
-    }
-
-    @Test
     void displayNameFromEmail() {
         assertThat(BuyerProfile.displayNameFromEmail("ada.obi_22@mail.com")).isEqualTo("Ada Obi");
         assertThat(BuyerProfile.displayNameFromEmail("1234@mail.com")).isEqualTo("Kova buyer");

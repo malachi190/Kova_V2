@@ -98,8 +98,6 @@ kova:
       bank-set:   { capacity: 5,  period: 1h }
   mail:
     from: ${KOVA_MAIL_FROM:Kova <no-reply@kova.local>}
-  sms:
-    provider: ${KOVA_SMS_PROVIDER:mailpit}        # mailpit = simulated until Termii is set up (SYSTEM.md §24)
   kyc:
     provider: ${KOVA_KYC_PROVIDER:simulated}      # simulated until a sandbox key exists (SYSTEM.md §24)
   banking:
@@ -120,6 +118,9 @@ management:
       probes:
         enabled: true                             # /actuator/health/liveness and /readiness
       show-details: never
+      group:
+        readiness:                                # not ready while a backing service is down
+          include: readinessState, db, redis
   tracing:
     sampling:
       probability: 1.0

@@ -58,11 +58,6 @@ public class OtpService {
         notifier.sendOtpEmail(email, code, purpose.description(), properties.otpTtl());
     }
 
-    public void sendBySms(OtpPurpose purpose, String subject, String phoneE164) {
-        String code = issue(purpose, subject);
-        notifier.sendOtpSms(phoneE164, code, properties.otpTtl());
-    }
-
     /** @throws AuthException {@code INVALID_CODE} if wrong, expired, or out of attempts */
     public void verify(OtpPurpose purpose, String subject, String code) {
         if (code == null || !code.matches("\\d{" + LENGTH + "}")) {

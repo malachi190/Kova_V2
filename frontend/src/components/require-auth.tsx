@@ -1,5 +1,6 @@
 "use client";
 
+import { Loader2 } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, type ReactNode } from "react";
 import { useAuth } from "@/lib/auth/auth-provider";
@@ -11,6 +12,14 @@ export function RequireAuth({ children, loginPath = "/login" }: { children: Reac
   useEffect(() => {
     if (session === null) router.replace(loginPath);
   }, [session, router, loginPath]);
-  if (!session) return <p className="text-sm text-muted-foreground">Loading…</p>;
+  if (!session) return <PageLoading />;
   return <>{children}</>;
+}
+
+export function PageLoading() {
+  return (
+    <div className="grid min-h-[50vh] place-items-center text-muted-foreground">
+      <Loader2 className="size-6 animate-spin" aria-label="Loading" />
+    </div>
+  );
 }

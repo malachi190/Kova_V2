@@ -81,7 +81,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Email or phone + password (vendors). */
+        /** Email + password (vendors). */
         post: operations["login"];
         delete?: never;
         options?: never;
@@ -184,39 +184,6 @@ export interface paths {
         put?: never;
         /** Buyer → buyer + vendor. Returns new tokens with the VENDOR role. */
         post: operations["becomeSeller"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/phone/code": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        /** Set the phone number and text a code to it. */
-        post: operations["phoneCode"];
-        delete?: never;
-        options?: never;
-        head?: never;
-        patch?: never;
-        trace?: never;
-    };
-    "/api/v1/me/phone/verify": {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        get?: never;
-        put?: never;
-        post: operations["verifyPhone"];
         delete?: never;
         options?: never;
         head?: never;
@@ -348,9 +315,6 @@ export interface components {
             password: string;
             phone: string;
         };
-        CodeRequest: {
-            code: string;
-        };
         CodeSentResponse: {
             /** Format: int64 */
             expiresInSeconds: number;
@@ -391,17 +355,14 @@ export interface components {
             verifiedAt?: string;
         };
         LoginRequest: {
-            /** @description Email or verified phone number */
-            identifier: string;
+            /** Format: email */
+            email: string;
             password: string;
         };
         Page: {
             items: components["schemas"]["AuditEntry"][];
             /** Format: uuid */
             nextCursor?: string;
-        };
-        PhoneRequest: {
-            phone: string;
         };
         ProfileResponse: {
             bankAccount: components["schemas"]["BankAccountView"];
@@ -706,54 +667,6 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TokenResponse"];
-                };
-            };
-        };
-    };
-    phoneCode: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["PhoneRequest"];
-            };
-        };
-        responses: {
-            /** @description Accepted */
-            202: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["CodeSentResponse"];
-                };
-            };
-        };
-    };
-    verifyPhone: {
-        parameters: {
-            query?: never;
-            header?: never;
-            path?: never;
-            cookie?: never;
-        };
-        requestBody: {
-            content: {
-                "application/json": components["schemas"]["CodeRequest"];
-            };
-        };
-        responses: {
-            /** @description OK */
-            200: {
-                headers: {
-                    [name: string]: unknown;
-                };
-                content: {
-                    "*/*": components["schemas"]["Account"];
                 };
             };
         };

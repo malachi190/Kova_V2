@@ -55,9 +55,9 @@ class AuthController {
 
     @PostMapping("/login")
     @RateLimit("login")
-    @Operation(summary = "Email or phone + password (vendors).")
+    @Operation(summary = "Email + password (vendors).")
     TokenResponse login(@Valid @RequestBody LoginRequest request) {
-        return TokenResponse.of(auth.passwordLogin(request.identifier(), request.password()));
+        return TokenResponse.of(auth.passwordLogin(request.email(), request.password()));
     }
 
     @PostMapping("/buyer/code")

@@ -29,15 +29,6 @@ public final class PhoneNumber {
         return "+234" + digits;
     }
 
-    public static boolean looksLikePhone(String input) {
-        try {
-            normalize(input);
-            return true;
-        } catch (IllegalArgumentException e) {
-            return false;
-        }
-    }
-
     /** {@code +2348031234567} → {@code +234******4567}. */
     public static String mask(String e164) {
         return e164.length() < 8 ? "***" : e164.substring(0, 4) + "******" + e164.substring(e164.length() - 4);

@@ -1,25 +1,23 @@
-import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+import type { Metadata, Viewport } from "next";
+import { Figtree, Unbounded } from "next/font/google";
 import "./globals.css";
 import { Providers } from "./providers";
-import { SiteHeader } from "@/components/site-header";
 
-const geistSans = Geist({ variable: "--font-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const figtree = Figtree({ variable: "--font-figtree", subsets: ["latin"], display: "swap" });
+const unbounded = Unbounded({ variable: "--font-unbounded", subsets: ["latin"], weight: ["500", "700"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Kova", template: "%s · Kova" },
-  description: "Buy and sell safely. Your money is held until your order arrives.",
+  title: { default: "Kova: buy from any vendor, safely", template: "%s · Kova" },
+  description: "Pay vendors through Kova. We hold your money until your order arrives.",
 };
+
+export const viewport: Viewport = { themeColor: "#0b3b2c" };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}>
-      <body className="min-h-full flex flex-col bg-muted/30">
-        <Providers>
-          <SiteHeader />
-          <main className="mx-auto w-full max-w-md flex-1 px-4 py-8">{children}</main>
-        </Providers>
+    <html lang="en" className={`${figtree.variable} ${unbounded.variable} h-full`}>
+      <body className="flex min-h-full flex-col">
+        <Providers>{children}</Providers>
       </body>
     </html>
   );

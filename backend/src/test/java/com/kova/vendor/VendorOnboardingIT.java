@@ -16,7 +16,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
  * Onboarding end to end, with the simulated KYC and banking providers:
- * become a seller → verify phone → create store → BVN (checked by the worker) → payout account.
+ * become a seller → create store → BVN (checked by the worker) → payout account.
  */
 class VendorOnboardingIT extends IntegrationTest {
 
@@ -46,12 +46,6 @@ class VendorOnboardingIT extends IntegrationTest {
         assertThat(created.status()).isEqualTo(201);
         assertThat(created.body().get("kyc").get("status").asString()).isEqualTo("UNVERIFIED");
         assertThat(created.body().get("canSell").asBoolean()).isFalse();
-
-        // KYC needs a verified phone first
-        Response noPhone = api.post("/api/v1/vendor/kyc", kyc("22212345671"), token);
-        assertThat(noPhone.status()).isEqualTo(422);
-        assertThat(noPhone.code()).isEqualTo("PHONE_NOT_VERIFIED");
-        verifyPhone(token, phone);
 
         Response submitted = api.post("/api/v1/vendor/kyc", kyc("22212345671"), token);
         assertThat(submitted.status()).isEqualTo(202);
@@ -193,11 +187,9 @@ class VendorOnboardingIT extends IntegrationTest {
 
     // ---- helpers --------------------------------------------------------------------------------
 
-    /** Vendor signed up directly, phone verified, store created. Returns an access token. */
+    /** Vendor signed up directly, store created. Returns an access token. */
     String verifiedVendorWithStore() {
-        String phone = uniquePhone();
-        String token = vendorToken(phone);
-        verifyPhone(token, phone);
+        String token = vendorToken(uniquePhone());
         assertThat(api.post("/api/v1/vendor/profile", profile("Store " + suffix()), token).status()).isEqualTo(201);
         return token;
     }
@@ -207,12 +199,6 @@ class VendorOnboardingIT extends IntegrationTest {
         api.post("/api/v1/auth/vendor/signup", Map.of("email", email, "phone", phone, "password", PASSWORD));
         return api.post("/api/v1/auth/vendor/signup/verify",
                 Map.of("email", email, "code", mailpit.latestEmailCode(email))).text("accessToken");
-    }
-
-    void verifyPhone(String token, String phone) {
-        assertThat(api.post("/api/v1/me/phone/code", Map.of("phone", phone), token).status()).isEqualTo(202);
-        assertThat(api.post("/api/v1/me/phone/verify", Map.of("code", mailpit.latestSmsCode(phone)), token).status())
-                .isEqualTo(200);
     }
 
     Response awaitKyc(String token, String status) {

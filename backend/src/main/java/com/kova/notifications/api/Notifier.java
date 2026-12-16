@@ -11,6 +11,4 @@ public interface Notifier {
 
     /** @param purpose shown to the user, e.g. "sign in to Kova" */
     void sendOtpEmail(String email, String code, String purpose, Duration validFor);
-
-    void sendOtpSms(String phoneE164, String code, Duration validFor);
 }

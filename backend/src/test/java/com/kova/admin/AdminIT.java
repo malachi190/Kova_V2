@@ -50,7 +50,7 @@ class AdminIT extends IntegrationTest {
     void adminCannotUseTheVendorLogin() {
         AdminCredentials admin = provisioning.createAdmin(uniqueEmail());
         Response response = api.post("/api/v1/auth/login",
-                Map.of("identifier", admin.email(), "password", admin.password()));
+                Map.of("email", admin.email(), "password", admin.password()));
         assertThat(response.status()).isEqualTo(401);
     }
 

@@ -1,7 +1,6 @@
 package com.kova.shared.ratelimit;
 
 import io.github.bucket4j.distributed.ExpirationAfterWriteStrategy;
-import io.github.bucket4j.distributed.proxy.ProxyManager;
 import io.github.bucket4j.redis.lettuce.Bucket4jLettuce;
 import io.lettuce.core.RedisClient;
 import io.lettuce.core.RedisURI;
@@ -37,14 +36,16 @@ public class RateLimitConfig {
         return RedisClient.create(uri.build());
     }
 
+    /**
+     * Connects on first use, not at startup, so the app can start (and report Redis as DOWN) while
+     * Redis is unreachable. A failed connect is retried on the next request.
+     */
     @Bean
     RateLimiter rateLimiter(RedisClient rateLimitRedisClient, RateLimitProperties properties) {
-        RedisClient client = rateLimitRedisClient;
-        ProxyManager<String> buckets = Bucket4jLettuce.casBasedBuilder(client)
+        return new RateLimiter(() -> Bucket4jLettuce.casBasedBuilder(rateLimitRedisClient)
                 .expirationAfterWrite(ExpirationAfterWriteStrategy.basedOnTimeForRefillingBucketUpToMax(Duration.ofSeconds(10)))
                 .build()
-                .withMapper(key -> key.getBytes(StandardCharsets.UTF_8));
-        return new RateLimiter(buckets, properties);
+                .withMapper(key -> key.getBytes(StandardCharsets.UTF_8)), properties);
     }
 
     @Bean

@@ -122,10 +122,6 @@ public class VendorService {
             throw KovaException.conflict("KYC_IN_PROGRESS_OR_DONE",
                     "KYC is " + profile.kycStatus().name().toLowerCase() + ".");
         }
-        UserSummary user = user(userId);
-        if (!user.phoneVerified()) {
-            throw KovaException.unprocessable("PHONE_NOT_VERIFIED", "Verify your phone number first.");
-        }
         if (Period.between(dateOfBirth, LocalDate.now(clock)).getYears() < MIN_AGE) {
             throw KovaException.unprocessable("TOO_YOUNG", "You must be at least " + MIN_AGE + " to sell on Kova.");
         }

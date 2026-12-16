@@ -28,7 +28,7 @@ class AuthFlowIT extends IntegrationTest {
         assertThat(signup.body().get("expiresInSeconds").asLong()).isEqualTo(600);
 
         // Cannot sign in before confirming the email
-        Response early = api.post("/api/v1/auth/login", Map.of("identifier", email, "password", PASSWORD));
+        Response early = api.post("/api/v1/auth/login", Map.of("email", email, "password", PASSWORD));
         assertThat(early.status()).isEqualTo(403);
         assertThat(early.code()).isEqualTo("EMAIL_NOT_VERIFIED");
 
@@ -43,7 +43,7 @@ class AuthFlowIT extends IntegrationTest {
         assertThat(me.text("phone")).isEqualTo("+2348031234567");
         assertThat(me.body().get("roles").toString()).contains("BUYER", "VENDOR");
 
-        Response login = api.post("/api/v1/auth/login", Map.of("identifier", email, "password", PASSWORD));
+        Response login = api.post("/api/v1/auth/login", Map.of("email", email, "password", PASSWORD));
         assertThat(login.status()).isEqualTo(200);
 
         String hash = jdbc.sql("SELECT password_hash FROM users WHERE email = :e").param("e", email)
@@ -61,41 +61,34 @@ class AuthFlowIT extends IntegrationTest {
     }
 
     @Test
-    void signsInWithVerifiedPhoneOnly() {
+    void phoneIsStoredUnverifiedAndSignInIsByEmailOnly() {
         String phone = uniquePhone();
         String email = signUpVendor(phone);
-        String token = login(email).text("accessToken");
+        Response me = api.get("/api/v1/me", login(email).text("accessToken"));
+        assertThat(me.text("phone")).isEqualTo(phone);
+        assertThat(me.body().get("phoneVerified").asBoolean()).isFalse();
 
-        // Phone not verified yet: phone sign-in does not find the account
-        assertThat(api.post("/api/v1/auth/login", Map.of("identifier", phone, "password", PASSWORD)).status())
-                .isEqualTo(401);
-
-        assertThat(api.post("/api/v1/me/phone/code", Map.of("phone", phone), token).status()).isEqualTo(202);
-        Response verified = api.post("/api/v1/me/phone/verify", Map.of("code", mailpit.latestSmsCode(phone)), token);
-        assertThat(verified.status()).isEqualTo(200);
-        assertThat(verified.body().get("phoneVerified").asBoolean()).isTrue();
-
-        String national = "0" + phone.substring(4);
-        assertThat(api.post("/api/v1/auth/login", Map.of("identifier", national, "password", PASSWORD)).status())
-                .isEqualTo(200);
+        Response byPhone = api.post("/api/v1/auth/login", Map.of("email", phone, "password", PASSWORD));
+        assertThat(byPhone.status()).isEqualTo(400);
+        assertThat(byPhone.code()).isEqualTo("VALIDATION_FAILED");
     }
 
     @Test
     void fiveWrongPasswordsLockTheAccount() {
         String email = signUpVendor(uniquePhone());
         for (int i = 0; i < 5; i++) {
-            Response wrong = api.post("/api/v1/auth/login", Map.of("identifier", email, "password", "wrong password!"));
+            Response wrong = api.post("/api/v1/auth/login", Map.of("email", email, "password", "wrong password!"));
             assertThat(wrong.status()).isEqualTo(401);
             assertThat(wrong.code()).isEqualTo("INVALID_CREDENTIALS");
         }
-        Response locked = api.post("/api/v1/auth/login", Map.of("identifier", email, "password", PASSWORD));
+        Response locked = api.post("/api/v1/auth/login", Map.of("email", email, "password", PASSWORD));
         assertThat(locked.status()).isEqualTo(423);
         assertThat(locked.code()).isEqualTo("ACCOUNT_LOCKED");
     }
 
     @Test
     void unknownUserAndWrongPasswordLookTheSame() {
-        Response unknown = api.post("/api/v1/auth/login", Map.of("identifier", uniqueEmail(), "password", PASSWORD));
+        Response unknown = api.post("/api/v1/auth/login", Map.of("email", uniqueEmail(), "password", PASSWORD));
         assertThat(unknown.status()).isEqualTo(401);
         assertThat(unknown.code()).isEqualTo("INVALID_CREDENTIALS");
     }
@@ -230,7 +223,7 @@ class AuthFlowIT extends IntegrationTest {
     }
 
     Response login(String email) {
-        return api.post("/api/v1/auth/login", Map.of("identifier", email, "password", PASSWORD));
+        return api.post("/api/v1/auth/login", Map.of("email", email, "password", PASSWORD));
     }
 
     Response buyerTokens() {

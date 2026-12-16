@@ -1,7 +1,6 @@
 package com.kova.identity.application;
 
 import com.kova.identity.domain.BuyerProfile;
-import com.kova.identity.domain.OtpPurpose;
 import com.kova.identity.domain.Role;
 import com.kova.identity.domain.User;
 import com.kova.identity.infrastructure.BuyerProfileRepository;
@@ -18,7 +17,7 @@ import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
-/** The signed-in user's own account: profile, phone verification, "Become a seller". */
+/** The signed-in user's own account: profile and "Become a seller". */
 @Service
 public class AccountService {
 
@@ -70,29 +69,6 @@ public class AccountService {
         return tokens.startSession(user);
     }
 
-    /** Sets the number (unverified if it changed) and texts a code to it. */
-    @Transactional
-    public void sendPhoneCode(UUID userId, String rawPhone) {
-        User user = load(userId);
-        String phone = AuthService.phone(rawPhone);
-        ensurePhoneFree(phone, userId);
-        user.changePhone(phone, clock.instant());
-        otp.sendBySms(OtpPurpose.PHONE_VERIFY, phoneSubject(userId, phone), phone);
-    }
-
-    @Transactional
-    public Account verifyPhone(UUID userId, String code) {
-        User user = load(userId);
-        if (user.phone() == null) {
-            throw KovaException.badRequest("NO_PHONE", "Add a phone number first.");
-        }
-        // The code is tied to the number it was sent to, so changing the number voids it.
-        otp.verify(OtpPurpose.PHONE_VERIFY, phoneSubject(userId, user.phone()), code);
-        ensurePhoneFree(user.phone(), userId);
-        user.verifyPhone(clock.instant());
-        return toAccount(user);
-    }
-
     private void ensurePhoneFree(String phone, UUID userId) {
         if (users.isPhoneVerifiedByAnother(phone, userId)) {
             throw KovaException.conflict("PHONE_TAKEN", "This phone number is already used by another account.");
@@ -110,10 +86,6 @@ public class AccountService {
 
     private static Set<String> roleNames(User user) {
         return user.roles().stream().map(Enum::name).collect(Collectors.toCollection(java.util.TreeSet::new));
-    }
-
-    private static String phoneSubject(UUID userId, String phone) {
-        return userId + ":" + phone;
     }
 
 }

@@ -26,7 +26,7 @@ import org.springframework.transaction.annotation.Transactional;
  * The three ways in (SYSTEM.md §8.2):
  * <ul>
  *   <li><b>Vendor:</b> sign up with email + phone + password, confirm the emailed code, then sign in
- *       with email or phone + password.</li>
+ *       with email + password. The phone is stored unverified until SMS arrives (SYSTEM.md §24).</li>
  *   <li><b>Buyer:</b> no password. Email → 6-digit code → signed in. The account is created on first use.</li>
  *   <li><b>Admin:</b> created by the CLI only; signs in with email + password + authenticator code.</li>
  * </ul>
@@ -99,11 +99,12 @@ public class AuthService {
         return tokens.startSession(user);
     }
 
-    /** Email or phone + password. For vendors (and buyers who became sellers). Not for admins. */
+    /** Email + password. For vendors (and buyers who became sellers). Not for admins. */
     @Transactional(noRollbackFor = AuthException.class)
-    public TokenPair passwordLogin(String identifier, String password) {
+    public TokenPair passwordLogin(String rawEmail, String password) {
         Instant now = clock.instant();
-        User user = findForLogin(identifier).orElse(null);
+        String email = normalizeOrNull(rawEmail);
+        User user = email == null ? null : users.findByEmail(email).orElse(null);
         if (user == null || !user.hasPassword() || user.has(Role.ADMIN)) {
             passwords.matches(password, dummyHash);
             throw AuthException.invalidCredentials();
@@ -196,17 +197,6 @@ public class AuthService {
                     Map.of("lockedUntil", user.lockedUntil()));
         }
         throw AuthException.invalidCredentials();
-    }
-
-    private Optional<User> findForLogin(String identifier) {
-        if (identifier == null || identifier.isBlank()) {
-            return Optional.empty();
-        }
-        if (PhoneNumber.looksLikePhone(identifier)) {
-            return users.findByVerifiedPhone(PhoneNumber.normalize(identifier));
-        }
-        String email = normalizeOrNull(identifier);
-        return email == null ? Optional.empty() : users.findByEmail(email);
     }
 
     private void ensureBuyerProfile(User user, Instant now) {

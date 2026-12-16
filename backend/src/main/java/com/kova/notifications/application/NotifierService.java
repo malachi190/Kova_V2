@@ -11,12 +11,10 @@ import org.thymeleaf.context.Context;
 class NotifierService implements Notifier {
 
     private final EmailSender email;
-    private final SmsSender sms;
     private final TemplateEngine templates;
 
-    NotifierService(EmailSender email, SmsSender sms, TemplateEngine templates) {
+    NotifierService(EmailSender email, TemplateEngine templates) {
         this.email = email;
-        this.sms = sms;
         this.templates = templates;
     }
 
@@ -24,12 +22,6 @@ class NotifierService implements Notifier {
     public void sendOtpEmail(String to, String code, String purpose, Duration validFor) {
         String html = render("email/otp", Map.of("code", code, "purpose", purpose, "minutes", validFor.toMinutes()));
         email.send(to, code + " is your Kova code", html);
-    }
-
-    @Override
-    public void sendOtpSms(String phoneE164, String code, Duration validFor) {
-        sms.send(phoneE164, "Your Kova code is " + code + ". It expires in " + validFor.toMinutes()
-                + " minutes. Never share it with anyone, including Kova staff.");
     }
 
     String render(String template, Map<String, Object> variables) {

@@ -161,17 +161,6 @@
         "required" : [ "password", "phone" ],
         "type" : "object"
       },
-      "CodeRequest" : {
-        "properties" : {
-          "code" : {
-            "minLength" : 1,
-            "pattern" : "\\d{6}",
-            "type" : "string"
-          }
-        },
-        "required" : [ "code" ],
-        "type" : "object"
-      },
       "CodeSentResponse" : {
         "properties" : {
           "expiresInSeconds" : {
@@ -286,8 +275,8 @@
       },
       "LoginRequest" : {
         "properties" : {
-          "identifier" : {
-            "description" : "Email or verified phone number",
+          "email" : {
+            "format" : "email",
             "maxLength" : 254,
             "minLength" : 0,
             "type" : "string"
@@ -298,7 +287,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "identifier", "password" ],
+        "required" : [ "email", "password" ],
         "type" : "object"
       },
       "Page" : {
@@ -315,17 +304,6 @@
           }
         },
         "required" : [ "items" ],
-        "type" : "object"
-      },
-      "PhoneRequest" : {
-        "properties" : {
-          "phone" : {
-            "maxLength" : 20,
-            "minLength" : 0,
-            "type" : "string"
-          }
-        },
-        "required" : [ "phone" ],
         "type" : "object"
       },
       "ProfileResponse" : {
@@ -631,7 +609,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Email or phone + password (vendors).",
+        "summary" : "Email + password (vendors).",
         "tags" : [ "Auth" ]
       }
     },
@@ -794,69 +772,6 @@
           "bearer" : [ ]
         } ],
         "summary" : "Buyer → buyer + vendor. Returns new tokens with the VENDOR role.",
-        "tags" : [ "Me" ]
-      }
-    },
-    "/api/v1/me/phone/code" : {
-      "post" : {
-        "operationId" : "phoneCode",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/PhoneRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "202" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/CodeSentResponse"
-                }
-              }
-            },
-            "description" : "Accepted"
-          }
-        },
-        "security" : [ {
-          "bearer" : [ ]
-        } ],
-        "summary" : "Set the phone number and text a code to it.",
-        "tags" : [ "Me" ]
-      }
-    },
-    "/api/v1/me/phone/verify" : {
-      "post" : {
-        "operationId" : "verifyPhone",
-        "requestBody" : {
-          "content" : {
-            "application/json" : {
-              "schema" : {
-                "$ref" : "#/components/schemas/CodeRequest"
-              }
-            }
-          },
-          "required" : true
-        },
-        "responses" : {
-          "200" : {
-            "content" : {
-              "*/*" : {
-                "schema" : {
-                  "$ref" : "#/components/schemas/Account"
-                }
-              }
-            },
-            "description" : "OK"
-          }
-        },
-        "security" : [ {
-          "bearer" : [ ]
-        } ],
         "tags" : [ "Me" ]
       }
     },

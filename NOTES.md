@@ -34,6 +34,8 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Cursor pagination](#cursor-pagination)
 - [Contract-first types: OpenAPI → TypeScript](#contract-first-types-openapi--typescript)
 - [Spring test context caching and pausing](#spring-test-context-caching-and-pausing)
+- [Liveness, readiness and startup dependency checks](#liveness-readiness-and-startup-dependency-checks)
+- [Design tokens, fonts and route groups](#design-tokens-fonts-and-route-groups)
 
 ---
 
@@ -204,4 +206,16 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** this bit us: Bucket4j borrowed the Redis client from Spring's connection factory; when a `@WebMvcTest` ran in between, the factory was stopped and restarted with a new client, and Bucket4j kept the old, closed connection. Fix: `RateLimitConfig` gives Bucket4j its own `RedisClient` bean (same connection details, own lifecycle).
 - **Keywords to research:** `Spring TestContext caching`, `context pausing`, `SmartLifecycle`, `LettuceConnectionFactory`, `bean lifecycle`
 - **Interview angle:** "A test-only failure exposed a real lifecycle coupling; we fixed the design rather than the test."
+
+### Liveness, readiness and startup dependency checks
+- **What it is:** *liveness* answers "is the process alive?" (if not, restart it); *readiness* answers "can it serve traffic right now?" (if not, send traffic elsewhere and wait). A service can be alive but not ready, e.g. while Redis is down. "Fail fast" (refuse to start) vs "start and report" is a design choice.
+- **How Kova uses it:** owner's choice: start and report. `DependencyReport` pings Postgres, Redis, mail (and RabbitMQ on the worker) once the app is up and logs one `UP/DOWN` line. `/actuator/health/readiness` includes db + redis. A request that hits a missing service gets 503 + `Retry-After` from `GlobalExceptionHandler`. Postgres can't be optional because Flyway migrates at startup; a `FailureAnalyzer` (registered in `META-INF/spring.factories`) turns that crash into two readable lines. The rate limiter connects lazily so a down Redis doesn't block startup.
+- **Keywords to research:** `liveness vs readiness probe`, `Spring Boot Actuator health groups`, `FailureAnalyzer`, `fail fast`, `graceful degradation`, `HTTP 503 Retry-After`, `lazy initialization`
+- **Interview angle:** "If Redis dies, the API stays up, tells the load balancer it isn't ready, and answers 503 with a retry hint instead of crashing or throwing 500s."
+
+### Design tokens, fonts and route groups
+- **What it is:** design tokens are named values (colours, radii, fonts) that every component uses instead of raw values, so the look changes in one place. Next.js *route groups* (`(name)` folders) give pages different layouts without changing their URLs.
+- **How Kova uses it:** tokens live in `frontend/src/app/globals.css` (`--forest`, `--leaf`, `--sun`, `--mint`) and are exposed to Tailwind with `@theme inline`, so classes like `bg-forest` work; shadcn's own variables (`--primary`, …) point at the same values. Fonts come from `next/font/google`, which self-hosts and subsets them (no request to Google at runtime). `(site)` pages get the header and footer; `(auth)` pages get the split sign-in layout. See SYSTEM.md §18.1.
+- **Keywords to research:** `design tokens`, `Tailwind v4 @theme`, `CSS custom properties`, `next/font`, `font-display swap`, `Next.js route groups`, `prefers-reduced-motion`, `WCAG contrast`
+- **Interview angle:** "The whole palette is six CSS variables; swapping the brand colour is a one-line change, and contrast was checked against WCAG AA."
 

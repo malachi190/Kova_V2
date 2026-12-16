@@ -141,14 +141,6 @@ public class User {
         }
     }
 
-    public void verifyPhone(Instant now) {
-        if (phone == null) {
-            throw new IllegalStateException("No phone number to verify");
-        }
-        phoneVerifiedAt = now;
-        touch(now);
-    }
-
     public boolean isLocked(Instant now) {
         return lockedUntil != null && lockedUntil.isAfter(now);
     }

@@ -19,7 +19,7 @@ class ContactTest {
     @ParameterizedTest
     @ValueSource(strings = {"0803123456", "+447911123456", "06031234567", "hello", "ada@kova.ng"})
     void rejectsOtherNumbers(String input) {
-        assertThat(PhoneNumber.looksLikePhone(input)).isFalse();
+        assertThatThrownBy(() -> PhoneNumber.normalize(input)).isInstanceOf(IllegalArgumentException.class);
     }
 
     @Test

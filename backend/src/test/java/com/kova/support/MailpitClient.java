@@ -9,7 +9,7 @@ import java.util.regex.Pattern;
 import org.springframework.web.client.RestClient;
 import tools.jackson.databind.JsonNode;
 
-/** Reads what Kova sent through Mailpit's HTTP API: emails, and simulated SMS (sent as emails). */
+/** Reads the emails Kova sent, through Mailpit's HTTP API. */
 public class MailpitClient {
 
     private static final Pattern CODE = Pattern.compile("\\b(\\d{6})\\b");
@@ -35,11 +35,6 @@ public class MailpitClient {
     /** The 6-digit code in the newest OTP email to this address. */
     public String latestEmailCode(String email) {
         return extractCode(latest(email, "is your Kova code").get("Subject").asString());
-    }
-
-    /** The 6-digit code in the newest simulated SMS to this E.164 number. */
-    public String latestSmsCode(String phoneE164) {
-        return extractCode(latestText(phoneE164.replace("+", "") + "@sms.kova.local", "SMS to"));
     }
 
     public int count(String to) {

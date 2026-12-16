@@ -39,7 +39,7 @@ This file is the **single source of truth** for how Kova is built. Keep it updat
 | Actor | How they join | What they do |
 |---|---|---|
 | **Buyer** | Passwordless: email + one-time code | Browse, buy, confirm delivery, open disputes, review (Phase 4), chat (Phase 5) |
-| **Vendor** | Email/phone + password + OTP, then KYC (BVN + bank) | List products, ship orders, manage wallet, withdraw |
+| **Vendor** | Email + password + email OTP (phone stored, verified later), then KYC (BVN + bank) | List products, ship orders, manage wallet, withdraw |
 | **Admin** | Seeded via CLI, TOTP 2FA required | Resolve disputes, approve large withdrawals, moderate, view audit logs |
 
 One account can be **both buyer and vendor** ("Become a seller" adds a vendor profile).
@@ -72,7 +72,7 @@ Buyer places order → pays via Paystack → money held in escrow (ledger)
 | HTTP client | Spring `RestClient` + **Resilience4j** |
 | Payments | **Paystack** |
 | KYC | `KycProvider` interface: **EaseID, Dojah, Prembly** (trial all three) |
-| Email / SMS | **Resend or Brevo** (`EmailSender`) / **Termii** (`SmsSender`) |
+| Email / SMS | **Resend or Brevo** (`EmailSender`) / SMS **later** (Termii, see §24) |
 | Object storage | **Cloudflare R2** (prod). Local S3 stand-in: **to be chosen**; MinIO images are discontinued (§24) |
 | PDF | **OpenPDF** from HTML templates |
 | Templates | **Thymeleaf** (emails and PDFs only) |
@@ -293,9 +293,9 @@ roles: BUYER, VENDOR, ADMIN  (a user can hold several)
 | JWT | **OAuth2 Resource Server** + self-issued JWTs (`NimbusJwtEncoder`/`Decoder`). No hand-written JWT filter |
 | Access token | 15 min, sent in the `Authorization` header |
 | Refresh token | 30 days, **rotated** on use, stored **hashed**. **Reuse detection** revokes the whole session family. Held in an **httpOnly cookie** by the Next.js BFF |
-| Vendor login | email or phone + password (**Argon2id**) + OTP on signup/verification |
+| Vendor login | email + password (**Argon2id**), email OTP on signup. Phone sign-in comes with SMS (§24) |
 | Buyer login | **Passwordless**: email → 6-digit code → logged in |
-| OTP | 6 digits, **hashed in Redis**, 10-min TTL, max 5 attempts, rate limited. Email + SMS |
+| OTP | 6 digits, **hashed in Redis**, 10-min TTL, max 5 attempts, rate limited. **Email only** for now; SMS later |
 | Lockout | 5 failed logins → 15-min lock |
 | Admin | **No public signup.** Created by CLI command. **TOTP 2FA required** |
 | Authorization | `@PreAuthorize` for roles + **ownership checks** in services (a vendor touches only their own data) |
@@ -312,17 +312,16 @@ roles: BUYER, VENDOR, ADMIN  (a user can hold several)
 
 | Endpoint | Who | What |
 |---|---|---|
-| `POST /auth/vendor/signup` | public | email + phone + password → emails a code. Repeat to resend (unverified accounts only) |
+| `POST /auth/vendor/signup` | public | email + phone + password → emails a code. Phone is stored **unverified**. Repeat to resend (unverified accounts only) |
 | `POST /auth/vendor/signup/verify` | public | email + code → tokens. Roles `VENDOR` + `BUYER` |
-| `POST /auth/login` | public | email **or verified phone** + password → tokens. Not for admins |
+| `POST /auth/login` | public | email + password → tokens. Not for admins |
 | `POST /auth/buyer/code` · `/auth/buyer/verify` | public | passwordless buyer sign-in; account created on first use. Refused for password accounts (`PASSWORD_LOGIN_REQUIRED`) |
 | `POST /auth/admin/login` | public | email + password + TOTP code |
 | `POST /auth/refresh` · `/auth/logout` | public | rotate / revoke a refresh token family |
 | `GET /me` · `POST /me/become-seller` | signed in | account; buyer → buyer + vendor (sets password + phone, returns new tokens) |
-| `POST /me/phone/code` · `/me/phone/verify` | signed in | set phone and verify by SMS code |
 | `GET /vendor/banks` | public | banks for payout accounts |
 | `GET/POST/PATCH /vendor/profile` | VENDOR | store name + legal name (locked once KYC is submitted) |
-| `POST /vendor/kyc` | VENDOR | BVN + date of birth → `PENDING` (needs verified phone, age ≥ 18) |
+| `POST /vendor/kyc` | VENDOR | BVN + date of birth → `PENDING` (age ≥ 18) |
 | `POST /vendor/bank-account` | VENDOR | payout account (needs KYC `VERIFIED`); name must match |
 | `GET /admin/audit-log` | ADMIN | newest first, cursor pagination, filter by target |
 
@@ -524,11 +523,11 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 
 - `notifications` module consumes events from RabbitMQ.
 - **Email:** `EmailSender` (Resend or Brevo) with Thymeleaf templates. **Mailpit** locally.
-- **SMS:** `SmsSender` (Termii). Used for OTPs and critical alerts (ship overdue, withdrawal sent).
+- **SMS (later, owner decision 2026-12-16):** `SmsSender` (Termii) for OTPs, phone verification and critical alerts. Until then everything goes by email.
 - **In-app:** `notifications` table + unread count (bell icon).
 - **PDF receipt** after payment: OpenPDF from an HTML template → R2 → link in the email.
 
-**Implemented (Phase 1):** `Notifier` (module API) for codes sent during the request (ADR 0005); `SmtpEmailSender` with Thymeleaf templates in `templates/email/`; `MailpitSmsSender` (`kova.sms.provider=mailpit`) delivers each SMS as an email to `<number>@sms.kova.local` until Termii is set up; worker consumer `notifications.vendor-kyc` emails KYC results.
+**Implemented (Phase 1):** `Notifier` (module API) for codes sent during the request (ADR 0005); `SmtpEmailSender` with Thymeleaf templates in `templates/email/`; worker consumer `notifications.vendor-kyc` emails KYC results.
 
 ---
 
@@ -586,9 +585,32 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | API calls | Browser → `/api/v1/*` → `next.config.ts` rewrite → Spring (`KOVA_API_URL`, server-side env) |
 | Client | `src/lib/api/client.ts`: `openapi-fetch` typed by `schema.d.ts`; middleware adds the token, refreshes once on 401. `token-store.ts` keeps the access token in memory and serialises refreshes |
 | Types | `OpenApiSpecIT` writes `docs/api/openapi.json`; `pnpm gen:api` → `src/lib/api/schema.d.ts`. Record fields are `required` unless `@Nullable` (`OpenApiNullability`). CI fails if either file is stale |
-| Screens | `/` · `/login` (buyer code) · `/vendor/signup` · `/vendor/login` · `/vendor/onboarding` (store → phone → BVN → payout account) · `/account` (become a seller) · `/admin/login` |
+| Screens | `/` · `/login` (buyer code) · `/vendor/signup` · `/vendor/login` · `/vendor/onboarding` (store → BVN → payout account) · `/account` (become a seller) · `/admin/login` |
 
 Screens: public home/search/listing/storefront · buyer orders/disputes · vendor onboarding/KYC, listings, orders, wallet/withdrawals · admin disputes/withdrawals/moderation/audit/DLQ.
+
+### 18.1 Design system (owner delegated the choices, 2026-12-16)
+
+Brief: modern, young, stands out, green in it. Kova's subject is **money held safely while you shop from a vendor in the DMs**, so the look is a bold fintech-meets-marketplace: deep green for trust, sunflower for energy.
+
+| Token | Value | Use |
+|---|---|---|
+| `forest` | `#0b3b2c` | Brand ground: hero, footer, auth side panel, "done" moments |
+| `leaf` (`primary`) | `#0a7f4b` | Buttons, links, progress, focus rings (white text passes WCAG AA) |
+| `sun` | `#ffd23f` | The one sharp accent: main CTA on green, "money held" badge, active step, seller band |
+| `mint` | `#dcf5e6` | Soft surfaces: chips, step numbers, notes |
+| `background` / `card` / ink | `#f6f8f4` / `#ffffff` / `#0f1a14` | Page, panels, text |
+| `destructive` | `#c4261b` | Errors only |
+
+- **Type:** **Unbounded** (display, 500/700, tight tracking) for headings and numbers; **Figtree** (body). Both via `next/font` (self-hosted, subset, `swap`). Body 16px+, inputs 16px (no iOS zoom).
+- **Shape:** pill buttons (`h-12`, `lg` `h-14`), 12–14px inputs, 24px panels. No borders on panels; a 5% ring instead.
+- **Logo:** `components/brand/logo.tsx`, a padlock that is also a shopping bag (money locked while you shop) + lowercase "kova" wordmark. Tones: forest (on light) and sun (on dark).
+- **Picture:** `components/brand/escrow-scene.tsx`, a DM chat with a vendor, a Kova pay card and the "₦… held" badge. Hero of the home page and the auth side panel.
+- **Motion:** one orchestrated moment (the chat bubbles appear in turn on the home page, then the badge drops in); otherwise `animate-rise` on new content, `animate-pop` on code digits and completed steps, `scale(.98)` on press. All off under `prefers-reduced-motion`.
+- **Components:** `components/form.tsx`: `Field`, `PasswordField` (show/hide), `CodeInput` (one real input drawn as 6 boxes, so paste and autofill work), `SubmitButton` (spinner), `ErrorAlert`, `FormHeading`.
+- **Layouts:** route groups: `(site)` = header + footer; `(auth)` = split screen (forest picture panel on desktop, form only on phones).
+- **Light only** for now; dark mode later.
+- **Voice:** short, second person, Nigerian context (₦, Instagram/WhatsApp/TikTok vendors). No made-up stats or testimonials.
 
 ---
 
@@ -614,7 +636,7 @@ Screens: public home/search/listing/storefront · buyer orders/disputes · vendo
 
 - **JSON logs**: Spring Boot structured logging, `logstash` format on Logback (ADR 0003). `traceId`/`spanId` from Micrometer Tracing (Brave), `requestId` from `RequestIdFilter` (also echoed in `X-Request-Id`), all in the MDC on every line. The `local` profile uses readable text logs.
 - **Errors**: RFC 9457 Problem Details (`application/problem+json`) with extra `code` and `requestId`; validation errors add `errors: [{field, message}]` (`GlobalExceptionHandler`).
-- **Spring Actuator**: health, liveness and readiness.
+- **Spring Actuator**: health, liveness and readiness. **Startup check** (owner decision: start and report, don't refuse): once up, `DependencyReport` logs one line, e.g. `Kova [api,local] dependencies: postgres UP · redis DOWN (…) · mail UP`, plus RabbitMQ for the worker. Readiness (`/actuator/health/readiness`) includes db + redis, so it is DOWN until they are back. Requests that need a missing service get **503 `SERVICE_UNAVAILABLE`** (`Retry-After: 30`). Postgres is the exception: Flyway runs at startup, so without it the app cannot start; `DatabaseUnavailableFailureAnalyzer` says so in two lines. The rate limiter connects to Redis on first use, not at startup.
 - **Micrometer → Prometheus → Grafana Cloud** (free tier).
 - Business metrics: orders placed/paid, GMV, escrow total, withdrawals ok/failed, DLQ depth, webhook lag.
 - **Alerts:** DLQ not empty, reconciliation mismatch, stuck withdrawal/refund, outbox backlog growing, error rate spike.
@@ -651,7 +673,9 @@ The **app never runs in a container.** It runs on a JDK. Docker Compose is for b
 | Tests | `./mvnw test` in `backend/`: unit (`*Test`, `*Tests`) + Testcontainers integration (`*IT`). Needs Docker |
 | Frontend | `pnpm install` then `pnpm dev` in `frontend/` (port 3000). Copy `.env.example` to `.env.local` (`KOVA_API_URL=http://localhost:8080`). After an API change: `./mvnw verify` (writes `docs/api/openapi.json`) then `pnpm gen:api` |
 | Admin account | `./mvnw spring-boot:run -Dspring-boot.run.profiles=cli,local -Dspring-boot.run.arguments="create-admin --email=you@example.com"`. Prints password + TOTP secret once |
-| Codes in dev | Emails **and simulated SMS** arrive in Mailpit, http://localhost:8025 |
+| Codes in dev | Emails arrive in Mailpit, http://localhost:8025 |
+| Environment | `backend/.env.example` lists every variable a server needs (no values). Locally none are needed: the `local` profile has dev values. `infra/.env.example`: optional compose passwords |
+| Database GUI | TablePlus/DBeaver: PostgreSQL, `127.0.0.1:5433`, user/password/db `kova`. Migrations are in `flyway_schema_history` |
 | JDK | Java 25 required |
 | Editor | VS Code (WSL) with the extensions in `.vscode/extensions.json` |
 
@@ -687,7 +711,7 @@ Done: all items below, 231 tests passing, ADRs 0001–0003. Open: MinIO replacem
 - CI workflow, Testcontainers base test class
 
 ### Phase 1: Identity ✅ (2026-12-16)
-Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0006. KYC, bank lookup/recipient and SMS run on **simulators** until there are keys (owner decision; §24).
+Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0006. KYC and bank lookup/recipient run on **simulators** until there are keys (owner decision; §24). SMS removed for now (email only); phone stored unverified. Frontend redesigned to the Kova design system (§18.1).
 - Users + roles, vendor signup (password + OTP), buyer passwordless login
 - JWT (Resource Server) + refresh rotation + reuse detection
 - Admin seed CLI + TOTP
@@ -725,10 +749,11 @@ Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0
 - Paystack **settlement settings**: funds must stay in the Paystack balance for transfers.
 - Whether **stamp duty also applies to incoming payments** of ₦10,000 or more (affects the margin).
 - Which KYC provider (EaseID / Dojah / Prembly) to keep after the trials.
-- Email provider (Resend vs Brevo) and Termii sender ID approval.
+- Email provider (Resend vs Brevo).
 - **Local object storage:** MinIO images are no longer published. Pick an S3-compatible replacement for `compose.dev.yml` (RustFS or SeaweedFS both pull fine) before Phase 2 receipts/evidence uploads.
-- **Real providers** (ADR 0006): pick and wire the KYC provider (`kova.kyc.provider`), Paystack for bank list / account resolve / transfer recipients (`kova.banking.provider`, with the Phase 2 Paystack client), Termii for SMS (`kova.sms.provider`). Simulators must be off in prod.
+- **Real providers** (ADR 0006): pick and wire the KYC provider (`kova.kyc.provider`), Paystack for bank list / account resolve / transfer recipients (`kova.banking.provider`, with the Phase 2 Paystack client). Simulators must be off in prod.
 - **Client IP behind the BFF:** with Next.js (Vercel) in front, Spring sees the Vercel server's IP, so per-IP rate limits would lump users together. Before launch: forward the real client IP from the BFF and trust it only from known proxies (Caddy `trusted_proxies`).
 - **Changing a payout account:** blocked for now; needs OTP + admin review (with withdrawals, Phase 2).
+- **SMS (owner decision 2026-12-16: later):** Termii + sender ID approval, `SmsSender`, phone verification by code, phone + password sign-in, SMS alerts. Phones are stored unverified until then (`users.phone_verified_at` stays null); when SMS ships, existing users are asked to verify. A phone is unique only once verified (partial index), so unverified numbers can repeat.
 - **Refresh token cleanup:** expired rows in `refresh_tokens` are removed by the daily cleanup job (§7, Phase 2).
 - **OWASP dependency check (§19):** needs a free NVD API key stored as a GitHub Actions secret; without one the scan is too slow and gets rate-limited. Dependabot is already on.

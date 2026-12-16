@@ -17,7 +17,7 @@ services:
     environment:
       POSTGRES_DB: kova
       POSTGRES_USER: kova
-      POSTGRES_PASSWORD: kova
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-kova}
     ports:
       - "5433:5432"
     volumes:
@@ -40,7 +40,7 @@ services:
     image: rabbitmq:4-management
     environment:
       RABBITMQ_DEFAULT_USER: kova
-      RABBITMQ_DEFAULT_PASS: kova
+      RABBITMQ_DEFAULT_PASS: ${RABBITMQ_PASSWORD:-kova}
     ports:
       - "5672:5672"
       - "15672:15672"
