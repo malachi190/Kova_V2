@@ -1,0 +1,99 @@
+# Shared settings for both roles. Role files: application-api.yml, application-worker.yml.
+# Environment files: application-local.yml (dev), prod values come from env vars only.
+
+spring:
+  application:
+    name: kova
+  threads:
+    virtual:
+      enabled: true
+  main:
+    banner-mode: off
+
+  datasource:
+    url: ${KOVA_DB_URL:jdbc:postgresql://localhost:5432/kova}
+    username: ${KOVA_DB_USER:kova}
+    password: ${KOVA_DB_PASSWORD:kova}
+    hikari:
+      maximum-pool-size: ${KOVA_DB_POOL_SIZE:5}   # small: Neon free tier has few connections
+      minimum-idle: 1
+
+  jpa:
+    open-in-view: false
+    hibernate:
+      ddl-auto: validate                          # Flyway owns the schema
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+
+  flyway:
+    locations: classpath:db/migration            # scans subfolders: db/migration/<module>/V<n>__*.sql
+
+  modulith:
+    events:
+      jdbc:
+        schema-initialization:
+          enabled: false                         # table created by Flyway (V1)
+
+  jackson:
+    deserialization:
+      fail-on-unknown-properties: true           # reject unknown JSON fields (SYSTEM.md §19)
+
+  data:
+    redis:
+      host: ${KOVA_REDIS_HOST:localhost}
+      port: ${KOVA_REDIS_PORT:6379}
+      password: ${KOVA_REDIS_PASSWORD:}
+
+  rabbitmq:
+    host: ${KOVA_RABBIT_HOST:localhost}
+    port: ${KOVA_RABBIT_PORT:5672}
+    username: ${KOVA_RABBIT_USER:kova}
+    password: ${KOVA_RABBIT_PASSWORD:kova}
+    publisher-confirm-type: simple               # relay waits for broker confirms
+    listener:
+      simple:
+        acknowledge-mode: manual
+        prefetch: 10
+        default-requeue-rejected: false
+
+  mvc:
+    problemdetails:
+      enabled: true
+
+server:
+  forward-headers-strategy: framework             # real client IPs behind Caddy
+  shutdown: graceful
+
+kova:
+  messaging:
+    exchange: kova.events
+    retry-delays: 10s, 1m, 5m
+    relay-batch-size: 100
+    relay-interval: 1s
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health, info, prometheus, modulith
+  endpoint:
+    health:
+      probes:
+        enabled: true                             # /actuator/health/liveness and /readiness
+      show-details: never
+  tracing:
+    sampling:
+      probability: 1.0
+
+logging:
+  structured:
+    format:
+      console: logstash                           # JSON lines; MDC (traceId, spanId, requestId) included
+
+springdoc:
+  api-docs:
+    path: /v3/api-docs
+  swagger-ui:
+    path: /swagger-ui.html

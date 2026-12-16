@@ -1,0 +1,14 @@
+# Role: api. HTTP endpoints, auth, business writes, Paystack webhook intake.
+server:
+  port: ${KOVA_API_PORT:8080}
+
+spring:
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: false     # consumers run in the worker only
+
+management:
+  health:
+    rabbit:
+      enabled: false            # the API does not talk to RabbitMQ

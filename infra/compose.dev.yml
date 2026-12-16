@@ -1,0 +1,62 @@
+# Local backing services only. The Kova app itself runs on your JDK, never in a container.
+#   docker compose -f infra/compose.dev.yml up -d
+#
+# Host ports: Postgres 5433 and Redis 6380 (not the defaults) so they don't clash with a
+# Postgres/Redis already installed in WSL. application-local.yml points at these.
+#
+# UIs:  RabbitMQ  http://localhost:15672  (kova / kova)
+#       Mailpit   http://localhost:8025
+#
+# Object storage (R2 stand-in) is not here yet: MinIO no longer publishes images.
+# Replacement pending owner decision (SYSTEM.md §24); first needed in Phase 2.
+name: kova-dev
+
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: kova
+      POSTGRES_USER: kova
+      POSTGRES_PASSWORD: kova
+    ports:
+      - "5433:5432"
+    volumes:
+      - postgres-data:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U kova -d kova"]
+      interval: 5s
+      retries: 10
+
+  redis:
+    image: redis:8
+    ports:
+      - "6380:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      retries: 10
+
+  rabbitmq:
+    image: rabbitmq:4-management
+    environment:
+      RABBITMQ_DEFAULT_USER: kova
+      RABBITMQ_DEFAULT_PASS: kova
+    ports:
+      - "5672:5672"
+      - "15672:15672"
+    volumes:
+      - rabbitmq-data:/var/lib/rabbitmq
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "ping"]
+      interval: 10s
+      retries: 10
+
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "1025:1025"   # SMTP
+      - "8025:8025"   # web UI
+
+volumes:
+  postgres-data:
+  rabbitmq-data:

@@ -1,0 +1,22 @@
+# Integration tests run both roles in one process, with fast timers.
+spring:
+  rabbitmq:
+    listener:
+      simple:
+        auto-startup: true      # the api profile turns listeners off; tests need them
+
+springdoc:                      # the worker profile turns these off; the api role needs them
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+kova:
+  messaging:
+    retry-delays: 200ms, 200ms, 200ms
+    relay-interval: 100ms
+
+logging:
+  structured:
+    format:
+      console: ""

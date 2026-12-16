@@ -1,0 +1,10 @@
+# Role: worker. Outbox relay, RabbitMQ consumers, scheduled jobs.
+# It still starts a small web server, only for Actuator (health checks, metrics).
+server:
+  port: ${KOVA_WORKER_PORT:8081}
+
+springdoc:
+  api-docs:
+    enabled: false
+  swagger-ui:
+    enabled: false

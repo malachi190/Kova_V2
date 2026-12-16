@@ -1,0 +1,19 @@
+# Local development against infra/compose.dev.yml. Never used in prod.
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/kova    # compose port, avoids a WSL-native Postgres on 5432
+  data:
+    redis:
+      port: 6380                                  # compose port, avoids a WSL-native Redis on 6379
+
+logging:
+  structured:
+    format:
+      console: ""               # readable logs locally; JSON everywhere else
+  level:
+    com.kova: DEBUG
+
+management:
+  endpoint:
+    health:
+      show-details: always

@@ -1,0 +1,652 @@
+# Kova — System Specification
+
+> **Kova** (sounds like "cover", as in *"we've got you covered"*) is a Nigerian online marketplace with escrow built in.
+> Buyers pay into escrow, vendors ship, and money is released only when the buyer confirms or the timers run out.
+> Pitch: **"Jiji without the scams."** Every transaction happens inside the app.
+
+Repo: `https://github.com/malachi190/Kova_V2`
+This file is the **single source of truth** for how Kova is built. Keep it updated with every feature.
+
+---
+
+## 0. Rules for Claude Code (read first)
+
+1. **Build phase by phase** (see §23). Do not start a phase until the previous one is done: tests pass, docs are updated.
+2. **Follow this document.** If something here is unclear, wrong, or blocks you, **stop and ask**. Do not silently deviate.
+3. **You handle everything**, including infra (Docker Compose, CI/CD, VPS scripts). The app itself **never runs in a container**. It runs on the local JDK. Docker Compose is only for backing services.
+4. **Keep `SYSTEM.md` up to date.** After each feature, update the relevant section and diagrams so this doc always matches the code.
+5. **Write learning notes.** The owner is new to Java and Spring Boot. After any feature that uses a concept worth knowing (Spring, Java, databases, messaging, payments, infra), do two things:
+   - Give a **📚 Learn** summary in chat: what was built, the concept used, and keywords to research.
+   - Append the same content to **`NOTES.md`**, using the structure below. Skip routine work such as plain CRUD or trivial config.
+
+   ```markdown
+   ## Phase <n> · <Feature name>
+   ### <Concept>
+   - **What it is:** 2–3 lines, plain language.
+   - **How Kova uses it:** what we did, with file/class references.
+   - **Keywords to research:** `keyword one`, `keyword two`, …
+   - **Interview angle:** one line on how to talk about it.
+   ```
+   `NOTES.md` keeps a table of contents at the top, grouped by phase.
+6. **Record big decisions** as short ADRs in `docs/adr/NNNN-title.md` (context → decision → consequences).
+7. Language: plain, technical, short. No filler.
+8. **`INSTRUCTIONS.md` is the owner's prompt log.** Every prompt, answer and note arrives there. Read it; **never write to it**. Questions for the owner go in chat and are answered in that file.
+
+---
+
+## 1. Product overview
+
+| Actor | How they join | What they do |
+|---|---|---|
+| **Buyer** | Passwordless: email + one-time code | Browse, buy, confirm delivery, open disputes, review (Phase 4), chat (Phase 5) |
+| **Vendor** | Email/phone + password + OTP, then KYC (BVN + bank) | List products, ship orders, manage wallet, withdraw |
+| **Admin** | Seeded via CLI, TOTP 2FA required | Resolve disputes, approve large withdrawals, moderate, view audit logs |
+
+One account can be **both buyer and vendor** ("Become a seller" adds a vendor profile).
+
+**Core flow**
+```
+Buyer places order → pays via Paystack → money held in escrow (ledger)
+→ vendor ships → buyer confirms (or auto-release after timers)
+→ vendor wallet "Available" → vendor withdraws to bank
+```
+
+---
+
+## 2. Tech stack
+
+| Area | Choice |
+|---|---|
+| Language | **Java 25** (LTS) |
+| Framework | **Spring Boot 4.1.3** (Spring Framework 7, Spring Security 7). Pinned to the latest patch of the stable 4.1 line; 4.2.0 is too new |
+| Build | **Maven** (with wrapper `./mvnw`) |
+| Architecture | **Modular monolith** + **Spring Modulith**, one jar, two roles: `api` and `worker` |
+| Concurrency | **Virtual threads** enabled (`spring.threads.virtual.enabled=true`) |
+| Boilerplate | Java **records** + **MapStruct**. **No Lombok** |
+| Database | **PostgreSQL 18** (local) / **Neon** (prod) |
+| Data access | **Spring Data JPA** for most modules. **JdbcClient** (plain SQL) for ledger and wallet |
+| Migrations | **Flyway** |
+| Messaging | **RabbitMQ** via **Spring AMQP** + transactional outbox |
+| Cache / ephemeral | **Redis**: rate limits, OTPs, cache only. Never the source of truth |
+| Scheduling | Spring `@Scheduled` + **ShedLock** (Postgres) |
+| HTTP client | Spring `RestClient` + **Resilience4j** |
+| Payments | **Paystack** |
+| KYC | `KycProvider` interface: **EaseID, Dojah, Prembly** (trial all three) |
+| Email / SMS | **Resend or Brevo** (`EmailSender`) / **Termii** (`SmsSender`) |
+| Object storage | **Cloudflare R2** (prod). Local S3 stand-in: **to be chosen**; MinIO images are discontinued (§24) |
+| PDF | **OpenPDF** from HTML templates |
+| Templates | **Thymeleaf** (emails and PDFs only) |
+| API docs | **springdoc-openapi**, whose spec generates frontend TypeScript types |
+| Frontend | **Next.js** (App Router, SSR) + Tailwind + shadcn/ui + TanStack Query, PWA |
+
+---
+
+## 3. Architecture
+
+### 3.1 System diagram
+
+```mermaid
+flowchart LR
+    subgraph Client
+        WEB[Next.js PWA<br/>SSR + BFF routes<br/>Vercel]
+    end
+
+    subgraph VPS
+        CADDY[Caddy<br/>HTTPS reverse proxy]
+        API[Kova API<br/>Spring Boot · profile=api]
+        WORKER[Kova Worker<br/>Spring Boot · profile=worker]
+        MQ[(RabbitMQ)]
+        REDIS[(Redis)]
+    end
+
+    subgraph Managed
+        PG[(Neon Postgres<br/>source of truth)]
+        R2[(Cloudflare R2<br/>images · receipts · backups)]
+        GRAF[Grafana Cloud<br/>metrics · logs]
+    end
+
+    subgraph External
+        PAY[Paystack<br/>checkout · webhooks · transfers · refunds]
+        KYC[KYC provider<br/>BVN]
+        MAIL[Email provider]
+        SMS[Termii SMS]
+    end
+
+    WEB -->|REST JSON| CADDY --> API
+    PAY -->|webhooks| CADDY
+    API --> PG
+    API --> REDIS
+    API -->|presigned URLs| R2
+    API --> PAY
+    API --> KYC
+
+    WORKER -->|outbox relay<br/>SKIP LOCKED| PG
+    WORKER -->|publish| MQ
+    MQ -->|consume| WORKER
+    WORKER --> PAY
+    WORKER --> MAIL
+    WORKER --> SMS
+    WORKER --> R2
+
+    API -.metrics/logs.-> GRAF
+    WORKER -.metrics/logs.-> GRAF
+```
+
+### 3.2 Processes
+
+| Process | Role | Runs |
+|---|---|---|
+| **API** (`profile=api`) | HTTP endpoints, auth, business writes, receives Paystack webhooks (stores + 200) | Controllers, services |
+| **Worker** (`profile=worker`) | Outbox relay, message consumers, scheduled jobs | Consumers, `@Scheduled` jobs |
+
+Both run **the same jar**. Beans that belong to only one role use `@Profile("api")` or `@Profile("worker")`.
+
+### 3.3 Golden rules
+
+1. **Postgres is the only source of truth.** Queues trigger work and Redis speeds things up, but neither holds the truth.
+2. **Money state changes** (order status, ledger entries, wallet balances) happen **only inside a DB transaction**.
+3. **Every external effect is idempotent**: webhooks, consumers, transfers, refunds, scheduled actions.
+4. **Modules reference each other by ID only.** No JPA relationships across modules. Modules talk through their `api` package or events.
+
+---
+
+## 4. Modules and code layout
+
+```
+com.kova
+ ├─ shared         Money, IDs (UUIDv7 + public refs), errors, outbox, idempotency, time
+ ├─ identity       users, roles, auth, OTP, refresh tokens, admin + TOTP
+ ├─ vendor         vendor profile, onboarding, KYC (BVN), bank account, tier
+ ├─ catalog        listings (minimal in Phase 2, full in Phase 3), stock
+ ├─ orders         orders, state machine, timers, order events
+ ├─ ledger         double-entry journal, accounts, balances
+ ├─ wallet         vendor wallet view, withdrawals
+ ├─ payments       Paystack client, checkout, webhooks, transfers, refunds
+ ├─ disputes       disputes, evidence, admin resolution
+ ├─ notifications  email, SMS, in-app, PDF receipts
+ ├─ admin          admin endpoints, audit log, moderation
+ ├─ marketplace    categories, search, storefronts, cart        (Phase 3)
+ ├─ reviews        reviews, trust score, badges                 (Phase 4)
+ └─ chat           conversations, messages, WebSocket           (Phase 5)
+```
+
+Each module has these packages:
+```
+<module>/
+ ├─ api/             controllers, request/response DTOs (records), public interfaces for other modules
+ ├─ application/     services, use cases, transactions
+ ├─ domain/          entities, enums, value objects, domain rules
+ └─ infrastructure/  repositories, external clients, message listeners
+```
+
+- Each module has a `package-info.java` with `@ApplicationModule`. Sub-packages are created when the module gets code.
+- `shared` is an **open** module: any module may use it; it depends on no other module.
+- A module's `api` package is exposed to other modules with `@NamedInterface("api")` in its `package-info.java`. Everything else is internal.
+- Spring Modulith **`ApplicationModuleTest`** + a `verify()` test (`ModularityTests`) enforce module boundaries.
+- Small in-process reactions use **Spring Modulith events** (`@ApplicationModuleListener`). Work that belongs in the worker goes through the **outbox → RabbitMQ**.
+
+Repo layout:
+```
+Kova_V2/
+ ├─ backend/              Spring Boot app (Maven)
+ ├─ frontend/             Next.js app
+ ├─ infra/
+ │   ├─ compose.dev.yml   local services
+ │   ├─ compose.prod.yml  prod services (Redis, RabbitMQ, Caddy)
+ │   ├─ Caddyfile
+ │   └─ systemd/          kova-api.service, kova-worker.service
+ ├─ .github/workflows/    CI + CD
+ ├─ docs/adr/
+ ├─ SYSTEM.md
+ ├─ NOTES.md
+ └─ INSTRUCTIONS.md       owner's prompt log (owner writes, Claude reads)
+```
+
+---
+
+## 5. Data and persistence
+
+| Rule | Detail |
+|---|---|
+| Money | `BIGINT` **kobo** in the DB. A `Money` record in Java. **Never** `float`/`double` |
+| IDs | **UUIDv7** primary keys + a **short public ref** for humans (e.g. `KV-7F3K9Q`) on orders, receipts and disputes |
+| Time | `timestamptz`, stored in **UTC**. Converted to Africa/Lagos only in the UI and cron schedules |
+| Concurrency | `@Version` **optimistic locking** on orders and listings. `SELECT … FOR UPDATE` on ledger balances |
+| DB safety | Unique constraints (idempotency keys, Paystack refs/event IDs), `CHECK (amount > 0)`, FK within a module |
+| Money tables | **Append-only.** No `UPDATE` or `DELETE` on journal entries. Corrections are new entries |
+| Pooling | HikariCP, small pool (fits Neon free tier) |
+| Migrations | Flyway, `db/migration/<module>/V<n>__<module>_description.sql`. Version numbers are **global** across folders (Flyway scans all subfolders). Hibernate `ddl-auto: validate` only |
+| Search (Phase 3) | Postgres full-text (`tsvector` + GIN) + `pg_trgm` |
+| Tests | Testcontainers (real Postgres) |
+
+---
+
+## 6. Async engine
+
+```
+API txn:  [business write] + [outbox row]  ── commit ──┐
+                                                       ▼
+Worker:   outbox relay (poll, FOR UPDATE SKIP LOCKED) ──► RabbitMQ ──► consumers
+                                                                       (dedup via processed_messages)
+```
+
+| Decision | Detail |
+|---|---|
+| Broker | RabbitMQ, one topic exchange **`kova.events`**, one queue per consumer |
+| Outbox | Own `outbox` table, written in the **same transaction** as the business change |
+| Relay | Worker polls every ~1s, batches of 100, `FOR UPDATE SKIP LOCKED`, marks sent after publisher confirm |
+| Consumer dedup | `processed_messages (consumer, message_id)` unique, checked in the consumer's transaction |
+| Envelope | JSON: `eventId`, `type`, `version`, `occurredAt`, `payload` |
+| Reliability | Publisher confirms, manual ack, prefetch ≈ 10 |
+| Retries | 3 retries with backoff (10s → 1m → 5m) via retry queues → **DLQ**. Admin can view/replay DLQ |
+| Paystack webhooks | API verifies signature → stores raw event (unique on Paystack event ID) → returns 200 → worker processes |
+
+**Implementation (Phase 0, `com.kova.shared`)**
+
+| Piece | Detail |
+|---|---|
+| `Outbox.publish(type, payload)` | Inserts into `outbox`. `Propagation.MANDATORY`: must run inside the business transaction. `type` (e.g. `order.paid`) is also the routing key |
+| `OutboxRelay` | Worker only. `@Scheduled` every `kova.messaging.relay-interval` (1s). Publishes with `waitForConfirmsOrDie`, then sets `sent_at`. At-least-once |
+| `ConsumerQueues.declare(consumer, …keys)` | Per consumer: `kova.<consumer>` (bound to `kova.events`), `kova.<consumer>.retry.{0,1,2}` (TTL 10s/1m/5m, dead-letter back to main), `kova.<consumer>.dlq`. Retry/DLQ reached via the default exchange |
+| `ConsumerSupport.handle(consumer, msg, channel, handler)` | Dedup insert + handler in one transaction → ack. On failure: copy to next retry queue with `x-kova-attempt` / `x-kova-error` headers, or DLQ after 3 retries, then ack. Unreadable JSON → rejected → DLQ |
+| Modulith events | `@ApplicationModuleListener` events are persisted in `event_publication` (JDBC registry, table from Flyway). Not externalized to RabbitMQ (ADR 0002) |
+
+**Async work:** Paystack webhook processing, withdrawals (transfers), refunds, emails/SMS/PDF receipts, audit log, image thumbnails, trust score updates (Phase 4).
+
+---
+
+## 7. Scheduled jobs (worker)
+
+Orders carry their own deadline columns. **Sweeper jobs** pick up due rows with `FOR UPDATE SKIP LOCKED` in batches of ~100, and **re-check state inside a transaction** before acting. ShedLock guarantees a single run across workers. Cron schedules use Africa/Lagos time.
+
+| Job | Schedule | Action |
+|---|---|---|
+| Checkout expiry | every 1 min | `PENDING_PAYMENT` older than 30 min → `EXPIRED`, release stock |
+| Ship deadline | every 1 min | `PAID` past `ship_by` → `SHIP_OVERDUE`, warn vendor (email + SMS), notify buyer, `grace_until = ship_by + 24h` |
+| Grace expiry | every 1 min | `SHIP_OVERDUE` past `grace_until` → `REFUNDING` |
+| Auto-release | every 1 min | `SHIPPED` past `auto_release_at`, no dispute → `COMPLETED` |
+| Dispute response deadline | every 15 min | Vendor didn't respond within 48h → escalate to admin queue |
+| Reminders | every 15 min | Vendor: "ship soon". Buyer: "confirm or dispute, 24h left" |
+| Stuck withdrawals/refunds | every 10 min | Pending too long → query Paystack for the real status |
+| Reconciliation | daily 02:00 | Ledger vs Paystack transactions/transfers + ledger invariants → alert on mismatch |
+| Cleanup | daily 03:00 | Expired OTPs, old refresh tokens, `processed_messages` > 30 days |
+| Backup copy | weekly | `pg_dump` → R2 (extra copy beyond Neon's backups) |
+
+---
+
+## 8. Identity and auth
+
+### 8.1 User model
+```
+users ──┬── vendor_profiles   store name, full name, phone, KYC status, tier, bank + Paystack recipient_code
+        └── buyer_profiles    display name, default address (built from email data at first login)
+roles: BUYER, VENDOR, ADMIN  (a user can hold several)
+```
+
+### 8.2 Auth
+
+| Item | Decision |
+|---|---|
+| Framework | Spring Security 7, stateless |
+| JWT | **OAuth2 Resource Server** + self-issued JWTs (`NimbusJwtEncoder`/`Decoder`). No hand-written JWT filter |
+| Access token | 15 min, sent in the `Authorization` header |
+| Refresh token | 30 days, **rotated** on use, stored **hashed**. **Reuse detection** revokes the whole session family. Held in an **httpOnly cookie** by the Next.js BFF |
+| Vendor login | email or phone + password (**Argon2id**) + OTP on signup/verification |
+| Buyer login | **Passwordless**: email → 6-digit code → logged in |
+| OTP | 6 digits, **hashed in Redis**, 10-min TTL, max 5 attempts, rate limited. Email + SMS |
+| Lockout | 5 failed logins → 15-min lock |
+| Admin | **No public signup.** Created by CLI command. **TOTP 2FA required** |
+| Authorization | `@PreAuthorize` for roles + **ownership checks** in services (a vendor touches only their own data) |
+
+### 8.3 Vendor KYC and tiers
+- KYC status: `UNVERIFIED → PENDING → VERIFIED / REJECTED`. **Must be `VERIFIED` before listing anything.**
+- BVN verified through a `KycProvider` (EaseID / Dojah / Prembly). BVN stored **encrypted (AES-GCM)** and decrypted only when it has to be sent to the provider.
+- Bank account resolved via Paystack. The account name must match the BVN name. A Paystack **transfer recipient** is created once and its `recipient_code` stored.
+- Tier: `NEW` → `STANDARD` after **5 completed orders**.
+
+---
+
+## 9. Orders and escrow
+
+### 9.1 Ordering
+- **Phase 2:** "Buy now", meaning 1 listing and 1 order.
+- **Phase 3:** cart. One payment (a `checkout`) creates **one order per vendor**. Each order has its own escrow.
+- **Stock reservation** on order placement, using an atomic update:
+  `UPDATE listings SET stock = stock - :q WHERE id = :id AND stock >= :q` (0 rows → out of stock).
+  Stock is returned on expiry or cancel before shipping. It is **not** auto-restocked after shipping.
+- The listing's price, title and delivery window are **copied onto the order** at placement (snapshot).
+
+### 9.2 State machine
+
+```mermaid
+stateDiagram-v2
+    [*] --> PENDING_PAYMENT
+    PENDING_PAYMENT --> PAID: payment verified
+    PENDING_PAYMENT --> EXPIRED: 30 min, no payment
+    PENDING_PAYMENT --> CANCELLED: buyer cancels
+    EXPIRED --> PAID: late payment and stock available
+    EXPIRED --> REFUNDING: late payment, no stock
+
+    PAID --> SHIPPED: vendor marks shipped
+    PAID --> SHIP_OVERDUE: past ship_by
+    PAID --> REFUNDING: buyer or vendor cancels
+
+    SHIP_OVERDUE --> SHIPPED: vendor ships within 24h grace
+    SHIP_OVERDUE --> REFUNDING: grace expired
+
+    SHIPPED --> COMPLETED: buyer confirms / auto-release
+    SHIPPED --> DISPUTED: buyer opens dispute
+
+    DISPUTED --> COMPLETED: admin releases
+    DISPUTED --> REFUNDING: admin refunds
+
+    REFUNDING --> REFUNDED: Paystack refund confirmed
+    COMPLETED --> [*]
+    REFUNDED --> [*]
+```
+
+| Rule | Detail |
+|---|---|
+| Implementation | Enum + allowed-transitions map + a single `transition(order, target, actor, reason)` method. **No Spring Statemachine** |
+| Each transition | One transaction: `@Version` check → update → `order_events` row (history) → outbox event → ledger entry if money moves |
+| Timers | `ship_by = paid_at + delivery_window` · `auto_release_at = max(ship_by, shipped_at) + 48h` |
+| Disputes | Only from `SHIPPED`, before `auto_release_at`. Auto-release paused while `DISPUTED` |
+| Amount check | Paystack amount must **exactly equal** `price + service_fee`. Otherwise the order **stays `PENDING_PAYMENT`** with `payment_flag = AMOUNT_MISMATCH` and goes to the admin queue. The checkout expiry job skips flagged orders. No ledger entry until an admin resolves it |
+| Late payment | Paystack confirms after expiry → revive to `PAID` if stock can be reserved, else `REFUNDING` |
+
+---
+
+## 10. Ledger and wallet
+
+### 10.1 Accounts
+
+| Account | Scope | Meaning |
+|---|---|---|
+| `PAYSTACK_CLEARING` | platform | Money held in Kova's Paystack balance |
+| `VENDOR_PENDING` | per vendor | Paid orders still in escrow (wallet: **Pending**) |
+| `VENDOR_AVAILABLE` | per vendor | Released money (wallet: **Available**) |
+| `WITHDRAWAL_PENDING` | per vendor | Withdrawal in progress (wallet: **Processing**) |
+| `PLATFORM_FEE_REVENUE` | platform | Kova's fee |
+| `PAYOUT_FEE_RESERVE` | platform | The ₦100 per order that covers transfer fees + stamp duty |
+| `PROVIDER_FEE_EXPENSE` | platform | Paystack collection fees |
+
+### 10.2 Journal entries
+
+*P = price, F = Kova fee, R = ₦100 payout reserve, C = Paystack collection fee, W = withdrawal amount, T = transfer fee + stamp duty*
+
+| Event | Debit | Credit |
+|---|---|---|
+| Buyer pays | Clearing (P+F+R−C), Provider fee expense (C) | Vendor pending (P), Fee revenue (F), Payout reserve (R) |
+| Release | Vendor pending (P) | Vendor available (P) |
+| Withdrawal requested | Vendor available (W) | Withdrawal pending (W) |
+| Withdrawal success | Withdrawal pending (W), Payout reserve (T) | Clearing (W+T) |
+| Withdrawal failed/reversed | Withdrawal pending (W) | Vendor available (W) |
+| Refund, price only (§11.3) | Vendor pending (P) | Clearing (P) |
+| Refund, full minus Paystack fee (§11.3) | Vendor pending (P), Fee revenue (F), Payout reserve (R) | Clearing (P+F+R−C), Provider fee expense (C) |
+
+**When refunds are posted:** the order moves to `REFUNDING` and the refund is requested from Paystack, but **no ledger entry is written yet**. The refund entry is posted only when Paystack confirms (`refund.processed` webhook), in the same transaction that moves the order to `REFUNDED`. If the refund fails, nothing has to be reversed.
+
+### 10.3 Ledger rules
+- Tables: `ledger_accounts`, `journal_entries` (id, type, reference, idempotency_key **unique**, created_at), `journal_lines` (entry_id, account_id, debit, credit), `account_balances`.
+- **Lines of an entry must sum to zero**, enforced in code **and** by a deferred Postgres constraint trigger.
+- Append-only. Balances updated in the same transaction with `SELECT … FOR UPDATE`.
+- Implemented with **JdbcClient** (explicit SQL), not JPA.
+- **Invariants** (checked daily): Σ `VENDOR_PENDING` = Σ prices of orders in `PAID / SHIP_OVERDUE / SHIPPED / DISPUTED / REFUNDING`. No balance is ever negative.
+
+### 10.4 Withdrawals
+`Available → Withdrawal pending → Paystack transfer → success ✓ / failed → back to Available`
+- Minimum **₦1,000**. **OTP required.** Only to the **verified bank account**.
+- **One withdrawal in progress** per vendor at a time. Idempotency key per request.
+- Withdrawals **over ₦500,000 need admin approval**.
+- Transfer reference = withdrawal ID. Paystack transfer OTP is **disabled** on the account.
+
+---
+
+## 11. Fees, limits and policies
+
+### 11.1 Service fee (paid by the buyer, shown as **one line**)
+```
+Kova fee   = 5% of the first ₦10,000 + 3.5% of the amount above ₦10,000
+             minimum ₦200, rounded UP to the whole naira
+Service fee = Kova fee + ₦100 (payout reserve)
+Buyer pays  = price + service fee      → vendor receives the full price
+```
+Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer pays **₦26,125**.
+- Pure `FeeCalculator` class. The fee is **snapshotted on the order** with a `fee_version`.
+- Kova pays Paystack's collection fee (1.5% + ₦100, capped at ₦2,000; the ₦100 is waived under ₦2,500) and transfer fees (₦10/₦25/₦50 + ₦50 stamp duty on ≥ ₦10,000) out of the service fee.
+
+### 11.2 New vendor limits (tier `NEW`, until 5 completed orders)
+- Max **₦100,000 per order**.
+- Max **₦300,000** in pending escrow + unpaid orders at once. Checked at order placement.
+
+### 11.3 Policies (go in the Terms)
+- **Refund rule: who is at fault decides the fee.**
+  - **Kova's side at fault** (late payment with no stock left; vendor missed the ship deadline + grace): the buyer gets **everything back except Paystack's collection fee** (`total paid − C`). Kova keeps no fee.
+  - **Any other refund** (buyer cancels after paying, vendor cancels, admin refunds a dispute): **price only**. Kova keeps the service fee, which also covers Paystack's fee.
+- Disputes end in **full release or full refund**. No partial splits.
+- Missed ship deadline → **24h grace** → automatic refund.
+- Auto-release 48h after `max(ship_by, shipped_at)`.
+- All transactions must happen inside Kova.
+
+---
+
+## 12. Paystack integration
+
+| Area | Decision |
+|---|---|
+| Checkout | Server calculates the amount and initializes the transaction. **Reference = order/checkout ID** (retry-safe). Channels: bank transfer (primary), card, USSD |
+| Confirmation | **Never trust the redirect.** `PAID` only after webhook `charge.success` **+** the Verify Transaction API |
+| Webhooks | Verify `x-paystack-signature` (HMAC-SHA512 with secret key) → insert raw event (unique event ID) → 200 → worker processes. Events: `charge.success`, `transfer.success`, `transfer.failed`, `transfer.reversed`, `refund.processed`, `refund.failed` |
+| Transfers | Recipient created at bank verification. `POST /transfer` with reference = withdrawal ID. Stuck job uses Verify Transfer |
+| Refunds | Refund API on the original transaction (price only), confirmed by webhook |
+| Bank check | Resolve Account Number API, name must match BVN |
+| Client | `RestClient`, connect/read timeouts, Resilience4j retry **only on safe/idempotent calls**, circuit breaker |
+| Config | Test keys locally. Live keys only in prod env. **Check settlement settings** so funds stay in the Paystack balance for transfers |
+| Tests | **WireMock** fakes Paystack, including signed webhook payloads |
+
+---
+
+## 13. Disputes and refunds
+
+- Opened by the buyer from the order page while `SHIPPED`, before auto-release.
+- Reason: `NOT_RECEIVED`, `NOT_AS_DESCRIBED`, `DAMAGED`, `FAKE`. Text note + up to **5 images** (R2).
+- The order goes to `DISPUTED` and auto-release is paused. The **vendor has 48h** to respond (text + images).
+- **Admin decides: full release or full refund.** Target resolution: **72h**. Decision and reason are audit-logged.
+- Returns are not tracked in v1.
+- Buyers with many lost disputes, and vendors with many lost disputes, are flagged for review.
+
+---
+
+## 14. Notifications
+
+- `notifications` module consumes events from RabbitMQ.
+- **Email:** `EmailSender` (Resend or Brevo) with Thymeleaf templates. **Mailpit** locally.
+- **SMS:** `SmsSender` (Termii). Used for OTPs and critical alerts (ship overdue, withdrawal sent).
+- **In-app:** `notifications` table + unread count (bell icon).
+- **PDF receipt** after payment: OpenPDF from an HTML template → R2 → link in the email.
+
+---
+
+## 15. Marketplace (Phase 3)
+
+| Area | Decision |
+|---|---|
+| Listing | title, description, price, stock, category, condition, delivery window (days), state/city, ≤ 6 images. Status: `DRAFT / ACTIVE / PAUSED / SOLD_OUT / REMOVED` |
+| Categories | Admin-managed tree. **Launch with 1–2 categories** |
+| Images | Presigned upload URLs to R2. Worker makes thumbnails. Max size and type checked |
+| Search | Postgres full-text (`tsvector`, GIN) + `pg_trgm` for typos. Filters: price, category, location. **Cursor pagination** |
+| Storefront | Public vendor page: listings, completed order count, rating (Phase 4) |
+| Moderation | Report listing → admin review → remove. Banned-words list on create/update |
+| Cart | One payment → one order per vendor |
+| Buyer profile | Name, addresses, order history |
+
+---
+
+## 16. Trust layer (Phase 4)
+
+- **Reviews** only from `COMPLETED` orders, one per order.
+- **Trust score** per vendor, computed by the worker from completed orders, dispute rate, on-time shipping and ratings.
+- **Verified badge** for KYC-verified vendors with a strong track record.
+- Shown on listings and storefronts.
+
+---
+
+## 17. In-app chat (Phase 5)
+
+- **Spring WebSocket + STOMP.** One conversation per buyer–vendor–listing. Messages stored in Postgres.
+- Redis pub/sub relay only if running more than one API instance.
+- **Off-app detection:** messages containing phone numbers, account numbers or "WhatsApp"-type keywords show a warning to the sender and are flagged for admin.
+
+---
+
+## 18. Frontend
+
+| Area | Decision |
+|---|---|
+| Framework | **Next.js** App Router |
+| Rendering | **SSR** for public pages (listings, storefronts, search) for SEO and fast first load on slow networks. Client components for dashboards |
+| UI | Tailwind + **shadcn/ui**, **mobile-first** design |
+| Data | **TanStack Query** |
+| API types | springdoc → OpenAPI spec → **generated TypeScript types/client**. A backend contract change breaks the frontend build, not production |
+| Auth | **BFF pattern:** Next.js route handlers hold the refresh token in an httpOnly, Secure, SameSite cookie. The access token lives in memory only |
+| PWA | Installable, offline shell, app-like on Android |
+| Hosting | **Vercel** (free tier) |
+| Later | React Native (Expo) app once the web version proves itself |
+
+Screens: public home/search/listing/storefront · buyer orders/disputes · vendor onboarding/KYC, listings, orders, wallet/withdrawals · admin disputes/withdrawals/moderation/audit/DLQ.
+
+---
+
+## 19. Security and guardrails
+
+| Area | Decision |
+|---|---|
+| Rate limits | **Bucket4j + Redis.** Stricter on auth, OTP, checkout, disputes, withdrawals |
+| Input | Body size limits, Bean Validation on all DTOs, **unknown JSON fields rejected** |
+| Web | Strict CORS (frontend origin only), security headers, HTTPS only (Caddy) |
+| Proxy | `server.forward-headers-strategy=framework` so client IPs are correct behind Caddy |
+| Secrets | Env vars only. GitHub Actions secrets → `.env` on the VPS. Never committed |
+| Encryption | BVN with **AES-GCM**, key from env. Passwords with Argon2id. OTPs and refresh tokens hashed |
+| Logs | PII masked (emails partially, phone numbers, BVN never logged) |
+| Audit log | Every admin action and money action: who, what, when, before/after, IP |
+| Fraud | Velocity checks (orders/withdrawals per hour), new vendor limits, withdrawals > ₦500k need admin approval, amount-mismatch holds, buyer IP/user agent stored as metadata for checks |
+| Webhooks | Signature verified, raw body stored, idempotent |
+| Dependencies | Dependabot + OWASP dependency check in CI |
+
+---
+
+## 20. Observability
+
+- **JSON logs**: Spring Boot structured logging, `logstash` format on Logback (ADR 0003). `traceId`/`spanId` from Micrometer Tracing (Brave), `requestId` from `RequestIdFilter` (also echoed in `X-Request-Id`), all in the MDC on every line. The `local` profile uses readable text logs.
+- **Errors**: RFC 9457 Problem Details (`application/problem+json`) with extra `code` and `requestId`; validation errors add `errors: [{field, message}]` (`GlobalExceptionHandler`).
+- **Spring Actuator**: health, liveness and readiness.
+- **Micrometer → Prometheus → Grafana Cloud** (free tier).
+- Business metrics: orders placed/paid, GMV, escrow total, withdrawals ok/failed, DLQ depth, webhook lag.
+- **Alerts:** DLQ not empty, reconciliation mismatch, stuck withdrawal/refund, outbox backlog growing, error rate spike.
+
+---
+
+## 21. Testing
+
+| Level | Tools |
+|---|---|
+| Unit | JUnit 5, AssertJ, Mockito |
+| Integration | **Testcontainers** (Postgres, RabbitMQ, Redis), `@SpringBootTest` |
+| Module boundaries | Spring Modulith `ApplicationModuleTest` + `verify()` |
+| External APIs | **WireMock** (Paystack, KYC, email, SMS) |
+| Money logic | **jqwik** property tests for fees and ledger (balances always sum to zero, never negative) |
+| Concurrency | Duplicate webhook, double withdrawal click, two buyers racing for the last item, auto-release vs dispute race |
+
+- Coverage target: **~90% on orders, ledger, wallet, payments.**
+- CI runs the full suite on every push.
+
+---
+
+## 22. Infra and deployment
+
+The **app never runs in a container.** It runs on a JDK. Docker Compose is for backing services only.
+
+### 22.1 Local
+| Piece | Detail |
+|---|---|
+| Services | `docker compose -f infra/compose.dev.yml up -d`: Postgres 18 (**host port 5433**), Redis 8 (**6380**), RabbitMQ 4 + management UI (5672, 15672), **Mailpit** (1025, UI 8025). Non-default ports avoid a Postgres/Redis already installed in WSL; `application-local.yml` points at them |
+| Object storage | **Pending.** MinIO no longer publishes Docker images. Replacement (S3-compatible) to be chosen, see §24 |
+| Run API | `./mvnw spring-boot:run -Dspring-boot.run.profiles=api,local` (port 8080, Swagger UI at `/swagger-ui.html`) |
+| Run worker | `./mvnw spring-boot:run -Dspring-boot.run.profiles=worker,local` (port 8081, Actuator only) |
+| Tests | `./mvnw test` in `backend/`: unit (`*Test`, `*Tests`) + Testcontainers integration (`*IT`). Needs Docker |
+| Frontend | `pnpm dev` in `frontend/` |
+| JDK | Java 25 required |
+| Editor | VS Code (WSL) with the extensions in `.vscode/extensions.json` |
+
+### 22.2 CI/CD (GitHub Actions)
+- **CI** (every push/PR): build → unit + integration tests (Testcontainers) → OpenAPI spec check → frontend type generation + build.
+- **CD** (merge to `main`): build the jar → copy to the VPS over SSH → restart `kova-api` and `kova-worker` systemd services → health check. Flyway migrates on startup.
+- Frontend auto-deploys on **Vercel**.
+
+### 22.3 Production
+| Piece | Where |
+|---|---|
+| API + worker | VPS, JDK 25, **systemd** services |
+| Redis, RabbitMQ, Caddy | VPS, `infra/compose.prod.yml` |
+| Postgres | **Neon** |
+| Files | **Cloudflare R2** |
+| Monitoring | **Grafana Cloud** |
+| Backups | Neon backups + weekly `pg_dump` to R2 |
+
+---
+
+## 23. Phase plan
+
+Every phase ends with **tests passing, `SYSTEM.md` updated, `NOTES.md` updated**.
+
+### Phase 0: Setup ✅ (2026-12-15)
+Done: all items below, 231 tests passing, ADRs 0001–0003. Open: MinIO replacement and OWASP dependency check (§24).
+- Maven project (Java 25, Spring Boot 4.1.3), module packages, Spring Modulith verify test
+- `api` / `worker` profiles, virtual threads
+- `compose.dev.yml` (Postgres, Redis, RabbitMQ, Mailpit; S3 stand-in pending, §24)
+- Flyway baseline, shared kernel (`Money`, UUIDv7, public refs, error format)
+- Outbox table + relay + RabbitMQ topology (exchange, retry queues, DLQ) + `processed_messages`
+- JSON logging, Actuator, springdoc
+- CI workflow, Testcontainers base test class
+
+### Phase 1: Identity
+- Users + roles, vendor signup (password + OTP), buyer passwordless login
+- JWT (Resource Server) + refresh rotation + reuse detection
+- Admin seed CLI + TOTP
+- Vendor onboarding: KYC (BVN via `KycProvider`), bank resolve, Paystack recipient
+- Rate limits, guardrails, audit log
+- Next.js skeleton: BFF auth, login/signup, vendor onboarding screens, OpenAPI type generation
+
+### Phase 2: Escrow engine
+- Minimal listings (title, price, stock, delivery window) + stock reservation
+- Buy now → order → Paystack checkout → webhook + verify → `PAID`
+- Ledger (accounts, journal, trigger, balances) + FeeCalculator + new vendor limits
+- Ship / confirm / auto-release, ship deadline + grace + refunds
+- Wallet + withdrawals (OTP, min, admin approval > ₦500k) + transfer webhooks
+- Disputes + admin resolution
+- Notifications (email, SMS, in-app) + PDF receipts
+- All scheduled jobs + reconciliation + invariants
+- Frontend: listing page, checkout, buyer orders, vendor orders + wallet, admin disputes/withdrawals
+- CD to VPS (systemd + Caddy), Grafana Cloud
+
+### Phase 3: Marketplace
+- Categories, full listings, R2 images + thumbnails, moderation
+- Search (full-text + trigram, filters, cursor pagination)
+- Storefronts, buyer profiles, cart with multi-vendor checkout
+- SSR public pages, PWA
+
+### Phase 4: Trust
+- Reviews, trust score, verified badge, reports
+
+### Phase 5: Chat
+- WebSocket/STOMP chat, off-app contact detection and flagging
+
+---
+
+## 24. To verify before going live
+- Paystack **settlement settings**: funds must stay in the Paystack balance for transfers.
+- Whether **stamp duty also applies to incoming payments** of ₦10,000 or more (affects the margin).
+- Which KYC provider (EaseID / Dojah / Prembly) to keep after the trials.
+- Email provider (Resend vs Brevo) and Termii sender ID approval.
+- **Local object storage:** MinIO images are no longer published. Pick an S3-compatible replacement for `compose.dev.yml` (RustFS or SeaweedFS both pull fine) before Phase 2 receipts/evidence uploads.
+- **OWASP dependency check (§19):** needs a free NVD API key stored as a GitHub Actions secret; without one the scan is too slow and gets rate-limited. Dependabot is already on.
