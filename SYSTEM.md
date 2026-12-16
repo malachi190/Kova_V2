@@ -591,7 +591,7 @@ Screens: public home/search/listing/storefront · buyer orders/disputes · vendo
 
 ### 18.1 Design system (owner delegated the choices, 2026-12-16)
 
-Brief: modern, young, stands out, green in it. Kova's subject is **money held safely while you shop from a vendor in the DMs**, so the look is a bold fintech-meets-marketplace: deep green for trust, sunflower for energy.
+Brief: modern, young, stands out, green in it. Kova is **a marketplace with escrow built in** (verified sellers, money held until delivery), so the look is a bold marketplace with fintech trust: deep green for trust, sunflower for energy.
 
 | Token | Value | Use |
 |---|---|---|
@@ -605,12 +605,12 @@ Brief: modern, young, stands out, green in it. Kova's subject is **money held sa
 - **Type:** **Unbounded** (display, 500/700, tight tracking) for headings and numbers; **Figtree** (body). Both via `next/font` (self-hosted, subset, `swap`). Body 16px+, inputs 16px (no iOS zoom).
 - **Shape:** pill buttons (`h-12`, `lg` `h-14`), 12–14px inputs, 24px panels. No borders on panels; a 5% ring instead.
 - **Logo:** `components/brand/logo.tsx`, a padlock that is also a shopping bag (money locked while you shop) + lowercase "kova" wordmark. Tones: forest (on light) and sun (on dark).
-- **Picture:** `components/brand/escrow-scene.tsx`, a DM chat with a vendor, a Kova pay card and the "₦… held" badge. Hero of the home page and the auth side panel.
-- **Motion:** one orchestrated moment (the chat bubbles appear in turn on the home page, then the badge drops in); otherwise `animate-rise` on new content, `animate-pop` on code digits and completed steps, `scale(.98)` on press. All off under `prefers-reduced-motion`.
+- **Picture:** `components/brand/escrow-scene.tsx`, a Kova listing from a verified seller with a "Buy safely" button and the "₦… held" badge. Hero of the home page and the auth side panel.
+- **Motion:** one orchestrated moment (the listing's parts appear in turn on the home page, then the badge drops in); otherwise `animate-rise` on new content, `animate-pop` on code digits and completed steps, `scale(.98)` on press. All off under `prefers-reduced-motion`.
 - **Components:** `components/form.tsx`: `Field`, `PasswordField` (show/hide), `CodeInput` (one real input drawn as 6 boxes, so paste and autofill work), `SubmitButton` (spinner), `ErrorAlert`, `FormHeading`.
 - **Layouts:** route groups: `(site)` = header + footer; `(auth)` = split screen (forest picture panel on desktop, form only on phones).
 - **Light only** for now; dark mode later.
-- **Voice:** short, second person, Nigerian context (₦, Instagram/WhatsApp/TikTok vendors). No made-up stats or testimonials.
+- **Voice:** short, second person, Nigerian context (₦, sellers, delivery). Everything user-facing reads as a real product: no "practice project" or "coming soon" disclaimers; features not built simply don't appear. No made-up stats or testimonials.
 
 ---
 

@@ -1,18 +1,18 @@
-import { BadgeCheck, Banknote, ShieldCheck } from "lucide-react";
+import { BadgeCheck, Banknote, Store } from "lucide-react";
 import Link from "next/link";
 import { EscrowScene } from "@/components/brand/escrow-scene";
 import { buttonVariants } from "@/components/ui/button";
 
 const steps = [
-  { title: "The vendor sends you a Kova link", body: "One link with the item, the price and the delivery fee. No account numbers in the DMs." },
-  { title: "You pay. Kova holds it.", body: "The vendor can see the money is there, but can't touch it yet." },
-  { title: "It arrives. The vendor gets paid.", body: "Confirm delivery and the money moves. Something wrong? Open a dispute and it stays put." },
+  { title: "Find it on Kova", body: "Browse listings from sellers who verified their identity before they could sell." },
+  { title: "Pay, and Kova holds it", body: "The seller can see the money is there, but can't touch it yet." },
+  { title: "Confirm delivery. The seller gets paid.", body: "The money moves when your order arrives. Something wrong? Open a dispute and it stays put." },
 ];
 
 const sellerPoints = [
+  { icon: Store, title: "Your own store", body: "One page for everything you sell, where buyers across Nigeria can find it." },
   { icon: BadgeCheck, title: "A verified badge", body: "Verify your identity once. Buyers see you're real before they pay." },
-  { icon: ShieldCheck, title: "Fewer “is this legit?” chats", body: "First-time buyers say yes faster when their money is protected." },
-  { icon: Banknote, title: "Paid to your bank", body: "When the buyer confirms, the money goes to your verified account." },
+  { icon: Banknote, title: "Paid to your bank", body: "When the buyer confirms delivery, the money goes to your verified account." },
 ];
 
 export default function Home() {
@@ -22,10 +22,11 @@ export default function Home() {
         <div aria-hidden className="pointer-events-none absolute -top-40 -left-40 size-[28rem] rounded-full bg-leaf/50 blur-3xl" />
         <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pt-14 pb-20 sm:px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:py-24">
           <div className="grid gap-6">
-            <h1 className="animate-rise text-[40px] font-bold sm:text-[52px]">Your money waits until your order arrives.</h1>
+            <h1 className="animate-rise text-[44px] font-bold sm:text-[60px]">Shop from verified sellers.</h1>
             <p className="max-w-xl animate-rise text-lg text-white/80 [animation-delay:120ms]">
-              Buying from a vendor on Instagram, WhatsApp or TikTok? Pay through Kova. We hold the money and release it
-              to the vendor only when you confirm your order came.
+              <span className="block font-semibold text-white">Your money waits until your order arrives.</span>
+              Kova is a marketplace with the safety built in. We hold your payment and release it to the seller only when
+              you confirm delivery.
             </p>
             <div className="flex animate-rise flex-wrap gap-3 [animation-delay:240ms]">
               <Link href="/login" className={buttonVariants({ variant: "sun", size: "lg" })}>
@@ -59,9 +60,9 @@ export default function Home() {
       <section className="bg-sun text-forest">
         <div className="mx-auto grid max-w-6xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
           <div className="grid content-start gap-5">
-            <h2 className="text-[32px] font-bold sm:text-[40px]">Sell to people who&apos;ve never met you.</h2>
+            <h2 className="text-[32px] font-bold sm:text-[40px]">Open a store on Kova.</h2>
             <p className="text-lg text-forest/80">
-              Trust is the hardest part of selling online. Kova carries it for you, so you can spend your time on orders.
+              Reach buyers who are ready to pay, because they know their money is safe. You focus on orders, we handle the trust.
             </p>
             <Link href="/vendor/signup" className={buttonVariants({ size: "lg", className: "justify-self-start bg-forest hover:bg-forest-soft" })}>
               Open your store

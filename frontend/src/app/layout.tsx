@@ -7,8 +7,8 @@ const figtree = Figtree({ variable: "--font-figtree", subsets: ["latin"], displa
 const unbounded = Unbounded({ variable: "--font-unbounded", subsets: ["latin"], weight: ["500", "700"], display: "swap" });
 
 export const metadata: Metadata = {
-  title: { default: "Kova: buy from any vendor, safely", template: "%s · Kova" },
-  description: "Pay vendors through Kova. We hold your money until your order arrives.",
+  title: { default: "Kova: shop from verified sellers", template: "%s · Kova" },
+  description: "A marketplace with escrow built in. Kova holds your payment until your order arrives.",
 };
 
 export const viewport: Viewport = { themeColor: "#0b3b2c" };

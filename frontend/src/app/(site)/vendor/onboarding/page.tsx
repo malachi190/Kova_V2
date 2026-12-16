@@ -68,7 +68,7 @@ function Onboarding() {
           </span>
           <div>
             <h2 className="text-xl font-bold">You&apos;re ready to sell</h2>
-            <p className="text-white/75">Listing products arrives in the next release.</p>
+            <p className="text-white/75">Your store is verified and your payouts are set up.</p>
           </div>
         </section>
       ) : null}

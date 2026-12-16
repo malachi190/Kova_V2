@@ -64,7 +64,7 @@ export function SiteFooter() {
             Seller sign in
           </Link>
         </nav>
-        <p className="w-full text-white/50 sm:w-auto">A practice project. Not taking real payments yet.</p>
+        <p className="w-full text-white/50 sm:w-auto">© 2026 Kova</p>
       </div>
     </footer>
   );
