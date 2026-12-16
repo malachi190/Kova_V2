@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Store } from "lucide-react";
+import { ArrowRight, Phone, Store } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { ErrorAlert, Field, PasswordField, SubmitButton, formValues } from "@/components/form";
@@ -97,13 +97,16 @@ function BecomeSeller() {
       </div>
       {open ? (
         <form onSubmit={submit} className="grid animate-rise gap-4 rounded-2xl bg-card p-5 text-foreground">
-          <Field id="phone" label="Phone number" type="tel" autoComplete="tel" placeholder="0803 123 4567" required />
+          <Field id="phone" label="Phone number" type="tel" autoComplete="tel" placeholder="0803 123 4567" icon={Phone} required />
           <PasswordField id="password" label="Choose a password" autoComplete="new-password" minLength={10} required hint="At least 10 characters." />
           <ErrorAlert message={error} />
-          <SubmitButton busy={busy}>Become a seller</SubmitButton>
+          <SubmitButton busy={busy} icon={ArrowRight} iconEnd>
+            Become a seller
+          </SubmitButton>
         </form>
       ) : (
         <Button className="justify-self-start bg-forest hover:bg-forest-soft" onClick={() => setOpen(true)}>
+          <Store data-icon="inline-start" />
           Start selling
         </Button>
       )}

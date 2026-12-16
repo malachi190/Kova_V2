@@ -1,5 +1,6 @@
 "use client";
 
+import { Mail, ShieldCheck } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { CodeInput, ErrorAlert, Field, FormHeading, PasswordField, SubmitButton, formValues } from "@/components/form";
@@ -27,11 +28,13 @@ export default function AdminLoginPage() {
   return (
     <form onSubmit={login} className="grid animate-rise gap-5">
       <FormHeading title="Admin sign in">Password, then the code from your authenticator app.</FormHeading>
-      <Field id="email" label="Email" type="email" autoComplete="username" required autoFocus />
+      <Field id="email" label="Email" type="email" autoComplete="username" icon={Mail} required autoFocus />
       <PasswordField id="password" label="Password" autoComplete="current-password" required />
       <CodeInput id="totpCode" label="Authenticator code" autoFocus={false} />
       <ErrorAlert message={error} />
-      <SubmitButton busy={busy}>Sign in</SubmitButton>
+      <SubmitButton busy={busy} icon={ShieldCheck}>
+        Sign in
+      </SubmitButton>
     </form>
   );
 }

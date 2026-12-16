@@ -1,19 +1,35 @@
 "use client";
 
-import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
+import { AlertCircle, Eye, EyeOff, Loader2, LockKeyhole, type LucideIcon } from "lucide-react";
 import { useState, type ComponentProps, type ReactNode } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 
-export function Field({ label, id, hint, ...input }: { label: string; id: string; hint?: ReactNode } & ComponentProps<"input">) {
+/** Icon drawn inside the start of an input. */
+function InputIcon({ icon: Icon }: { icon?: LucideIcon }) {
+  if (!Icon) return null;
+  return <Icon aria-hidden className="pointer-events-none absolute top-1/2 left-4 size-[18px] -translate-y-1/2 text-muted-foreground" />;
+}
+
+export function Field({
+  label,
+  id,
+  hint,
+  icon,
+  className,
+  ...input
+}: { label: string; id: string; hint?: ReactNode; icon?: LucideIcon } & ComponentProps<"input">) {
   return (
     <div className="grid gap-2">
       <Label htmlFor={id} className="text-sm font-semibold">
         {label}
       </Label>
-      <Input id={id} name={id} {...input} />
+      <div className="relative">
+        <InputIcon icon={icon} />
+        <Input id={id} name={id} className={cn(icon && "pl-11", className)} {...input} />
+      </div>
       {hint ? <p className="text-[13px] text-muted-foreground">{hint}</p> : null}
     </div>
   );
@@ -28,7 +44,8 @@ export function PasswordField({ label, id, hint, ...input }: { label: string; id
         {label}
       </Label>
       <div className="relative">
-        <Input id={id} name={id} type={shown ? "text" : "password"} className="pr-12" {...input} />
+        <InputIcon icon={LockKeyhole} />
+        <Input id={id} name={id} type={shown ? "text" : "password"} className="pr-12 pl-11" {...input} />
         <button
           type="button"
           onClick={() => setShown((s) => !s)}
@@ -98,10 +115,26 @@ export function ErrorAlert({ message }: { message: string | null }) {
   );
 }
 
-export function SubmitButton({ busy, children, className, ...props }: { busy: boolean } & ComponentProps<typeof Button>) {
+/** Full-width submit with an optional icon (start, or end for "next" arrows) and a spinner while busy. */
+export function SubmitButton({
+  busy,
+  children,
+  className,
+  icon: Icon,
+  iconEnd = false,
+  ...props
+}: { busy: boolean; icon?: LucideIcon; iconEnd?: boolean } & ComponentProps<typeof Button>) {
   return (
     <Button type="submit" disabled={busy} className={cn("w-full", className)} {...props}>
-      {busy ? <Loader2 className="size-5 animate-spin" aria-label="Working" /> : children}
+      {busy ? (
+        <Loader2 className="size-5 animate-spin" aria-label="Working" />
+      ) : (
+        <>
+          {Icon && !iconEnd ? <Icon data-icon="inline-start" className="size-[18px]" /> : null}
+          {children}
+          {Icon && iconEnd ? <Icon data-icon="inline-end" className="size-[18px]" /> : null}
+        </>
+      )}
     </Button>
   );
 }

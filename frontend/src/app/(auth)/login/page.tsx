@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowLeft, LogIn, Mail } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -46,9 +47,11 @@ export default function BuyerLoginPage() {
     return (
       <form onSubmit={sendCode} className="grid animate-rise gap-6">
         <FormHeading title="Sign in to shop">No password. We&apos;ll email you a code. New here? This creates your account.</FormHeading>
-        <Field id="email" label="Email" type="email" autoComplete="email" placeholder="you@example.com" required autoFocus />
+        <Field id="email" label="Email" type="email" autoComplete="email" placeholder="you@example.com" icon={Mail} required autoFocus />
         <ErrorAlert message={error} />
-        <SubmitButton busy={busy}>Email me a code</SubmitButton>
+        <SubmitButton busy={busy} icon={Mail}>
+          Email me a code
+        </SubmitButton>
         <p className="text-center text-sm text-muted-foreground">
           Selling on Kova?{" "}
           <Link href="/vendor/login" className="font-semibold text-primary hover:underline">
@@ -65,8 +68,11 @@ export default function BuyerLoginPage() {
       </FormHeading>
       <CodeInput />
       <ErrorAlert message={error} />
-      <SubmitButton busy={busy}>Sign in</SubmitButton>
+      <SubmitButton busy={busy} icon={LogIn}>
+        Sign in
+      </SubmitButton>
       <Button type="button" variant="ghost" onClick={() => setEmail(null)}>
+        <ArrowLeft data-icon="inline-start" />
         Use a different email
       </Button>
     </form>

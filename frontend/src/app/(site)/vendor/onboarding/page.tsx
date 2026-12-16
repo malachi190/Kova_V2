@@ -1,7 +1,7 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Loader2, Lock, PartyPopper } from "lucide-react";
+import { Check, Fingerprint, Hash, Landmark, Loader2, Lock, PartyPopper, Store } from "lucide-react";
 import { useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { ErrorAlert, Field, SubmitButton, formValues } from "@/components/form";
@@ -183,7 +183,7 @@ function CreateStore() {
         );
       }}
     >
-      <Field id="storeName" label="Store name" required minLength={3} placeholder="Amaka Thrifts" />
+      <Field id="storeName" label="Store name" icon={Store} required minLength={3} placeholder="Amaka Thrifts" />
       <p className="rounded-xl bg-mint px-4 py-3 text-sm text-forest">Use your legal name exactly as it is on your BVN.</p>
       <div className="grid gap-4 sm:grid-cols-2">
         <Field id="firstName" label="First name" required autoComplete="given-name" />
@@ -191,7 +191,9 @@ function CreateStore() {
       </div>
       <Field id="middleName" label="Middle name (optional)" autoComplete="additional-name" />
       <ErrorAlert message={error} />
-      <SubmitButton busy={busy}>Create store</SubmitButton>
+      <SubmitButton busy={busy} icon={Store}>
+        Create store
+      </SubmitButton>
     </form>
   );
 }
@@ -208,10 +210,12 @@ function SubmitKyc({ rejectedReason }: { rejectedReason?: string | null }) {
       }}
     >
       <ErrorAlert message={rejectedReason ?? null} />
-      <Field id="bvn" label="BVN" inputMode="numeric" pattern="\d{11}" maxLength={11} required hint="11 digits. Dial *565*0# to get yours. We store it encrypted." />
+      <Field id="bvn" label="BVN" inputMode="numeric" pattern="\d{11}" maxLength={11} icon={Fingerprint} required hint="11 digits. Dial *565*0# to get yours. We store it encrypted." />
       <Field id="dateOfBirth" label="Date of birth" type="date" required />
       <ErrorAlert message={error} />
-      <SubmitButton busy={busy}>Verify identity</SubmitButton>
+      <SubmitButton busy={busy} icon={Fingerprint}>
+        Verify identity
+      </SubmitButton>
     </form>
   );
 }
@@ -246,9 +250,11 @@ function SetBankAccount() {
           ))}
         </select>
       </div>
-      <Field id="accountNumber" label="Account number" inputMode="numeric" pattern="\d{10}" maxLength={10} required hint="The account must be in your verified name." />
+      <Field id="accountNumber" label="Account number" inputMode="numeric" pattern="\d{10}" maxLength={10} icon={Hash} required hint="The account must be in your verified name." />
       <ErrorAlert message={error} />
-      <SubmitButton busy={busy}>Save payout account</SubmitButton>
+      <SubmitButton busy={busy} icon={Landmark}>
+        Save payout account
+      </SubmitButton>
     </form>
   );
 }

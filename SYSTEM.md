@@ -607,6 +607,7 @@ Brief: modern, young, stands out, green in it. Kova is **a marketplace with escr
 - **Logo:** `components/brand/logo.tsx`, a shopping cart whose basket is a padlock (sun shackle, keyhole) + lowercase "kova" wordmark. Tones: forest (on light) and sun (on dark). Favicon `src/app/icon.svg` (same drawing), iOS home-screen icon `src/app/apple-icon.png` (180px).
 - **Picture:** `components/brand/escrow-scene.tsx`, a Kova listing from a verified seller with a "Buy safely" button and the "₦… held" badge. Hero of the home page and the auth side panel.
 - **Motion:** one orchestrated moment (the listing's parts appear in turn on the home page, then the badge drops in); otherwise `animate-rise` on new content, `animate-pop` on code digits and completed steps, `scale(.98)` on press. All off under `prefers-reduced-motion`.
+- **Icons:** lucide-react. Every button carries one (`data-icon="inline-start"`, or `inline-end` for "next" arrows); `SubmitButton icon={…}`. Key inputs show a leading icon (`Field icon={…}`; passwords always a lock).
 - **Components:** `components/form.tsx`: `Field`, `PasswordField` (show/hide), `CodeInput` (one real input drawn as 6 boxes, so paste and autofill work), `SubmitButton` (spinner), `ErrorAlert`, `FormHeading`.
 - **Layouts:** route groups: `(site)` = header + footer; `(auth)` = split screen (forest picture panel on desktop, form only on phones).
 - **Light only** for now; dark mode later.

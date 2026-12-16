@@ -1,5 +1,6 @@
 "use client";
 
+import { LogIn, LogOut, Store, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/brand/logo";
@@ -19,6 +20,7 @@ export function SiteHeader() {
           {session === undefined ? null : session ? (
             <>
               <Link href="/account" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                <UserRound data-icon="inline-start" />
                 Account
               </Link>
               <Button
@@ -29,15 +31,18 @@ export function SiteHeader() {
                   router.push("/");
                 }}
               >
-                Sign out
+                <LogOut data-icon="inline-start" />
+                <span className="max-sm:sr-only">Sign out</span>
               </Button>
             </>
           ) : (
             <>
               <Link href="/login" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                <LogIn data-icon="inline-start" />
                 Sign in
               </Link>
               <Link href="/vendor/signup" className={buttonVariants({ size: "sm" })}>
+                <Store data-icon="inline-start" />
                 Sell on Kova
               </Link>
             </>

@@ -1,4 +1,4 @@
-import { BadgeCheck, Banknote, Store } from "lucide-react";
+import { ArrowRight, BadgeCheck, Banknote, ShoppingBag, Store } from "lucide-react";
 import Link from "next/link";
 import { EscrowScene } from "@/components/brand/escrow-scene";
 import { buttonVariants } from "@/components/ui/button";
@@ -29,13 +29,15 @@ export default function Home() {
               you confirm delivery.
             </p>
             <div className="flex animate-rise flex-wrap gap-3 [animation-delay:240ms]">
-              <Link href="/login" className={buttonVariants({ variant: "sun", size: "lg" })}>
+              <Link href="/login" className={buttonVariants({ variant: "sun", size: "lg", className: "max-sm:w-full" })}>
+                <ShoppingBag data-icon="inline-start" className="size-5" />
                 Start shopping
               </Link>
               <Link
                 href="/vendor/signup"
-                className={buttonVariants({ variant: "outline", size: "lg", className: "border-white/30 bg-transparent text-white hover:bg-white/10 hover:text-white" })}
+                className={buttonVariants({ variant: "outline", size: "lg", className: "border-white/30 bg-transparent max-sm:w-full text-white hover:bg-white/10 hover:text-white" })}
               >
+                <Store data-icon="inline-start" className="size-5" />
                 Sell on Kova
               </Link>
             </div>
@@ -66,6 +68,7 @@ export default function Home() {
             </p>
             <Link href="/vendor/signup" className={buttonVariants({ size: "lg", className: "justify-self-start bg-forest hover:bg-forest-soft" })}>
               Open your store
+              <ArrowRight data-icon="inline-end" className="size-5" />
             </Link>
           </div>
           <ul className="grid gap-3">

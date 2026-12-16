@@ -1,5 +1,6 @@
 "use client";
 
+import { ArrowRight, Mail, MailCheck, Phone } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -46,11 +47,13 @@ export default function VendorSignupPage() {
         <FormHeading title="Open your store">
           Already shopping on Kova? Sign in and choose &ldquo;Become a seller&rdquo; instead.
         </FormHeading>
-        <Field id="email" label="Email" type="email" autoComplete="email" required autoFocus />
-        <Field id="phone" label="Phone number" type="tel" autoComplete="tel" placeholder="0803 123 4567" required />
+        <Field id="email" label="Email" type="email" autoComplete="email" icon={Mail} required autoFocus />
+        <Field id="phone" label="Phone number" type="tel" autoComplete="tel" placeholder="0803 123 4567" icon={Phone} required />
         <PasswordField id="password" label="Password" autoComplete="new-password" minLength={10} required hint="At least 10 characters." />
         <ErrorAlert message={error} />
-        <SubmitButton busy={busy}>Continue</SubmitButton>
+        <SubmitButton busy={busy} icon={ArrowRight} iconEnd>
+          Continue
+        </SubmitButton>
         <p className="text-center text-sm text-muted-foreground">
           Have a seller account?{" "}
           <Link href="/vendor/login" className="font-semibold text-primary hover:underline">
@@ -67,7 +70,9 @@ export default function VendorSignupPage() {
       </FormHeading>
       <CodeInput />
       <ErrorAlert message={error} />
-      <SubmitButton busy={busy}>Confirm email</SubmitButton>
+      <SubmitButton busy={busy} icon={MailCheck}>
+        Confirm email
+      </SubmitButton>
     </form>
   );
 }
