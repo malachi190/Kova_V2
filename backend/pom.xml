@@ -19,7 +19,7 @@
     <properties>
         <java.version>25</java.version>
         <spring-modulith.version>2.1.1</spring-modulith.version>
-        <springdoc.version>3.2.1</springdoc.version>
+        <springdoc.version>3.3.0</springdoc.version>
         <jqwik.version>1.10.2</jqwik.version>
     </properties>
 
