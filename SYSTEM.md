@@ -674,6 +674,7 @@ The **app never runs in a container.** It runs on a JDK. Docker Compose is for b
 | Frontend | `pnpm install` then `pnpm dev` in `frontend/` (port 3000). Copy `.env.example` to `.env.local` (`KOVA_API_URL=http://localhost:8080`). After an API change: `./mvnw verify` (writes `docs/api/openapi.json`) then `pnpm gen:api` |
 | Admin account | `./mvnw spring-boot:run -Dspring-boot.run.profiles=cli,local -Dspring-boot.run.arguments="create-admin --email=you@example.com"`. Prints password + TOTP secret once |
 | Codes in dev | Emails arrive in Mailpit, http://localhost:8025 |
+| Real email locally | Optional `backend/.env` (git-ignored) with `KOVA_SMTP_*`, `KOVA_SMTP_AUTH=true`, `KOVA_SMTP_STARTTLS=true`, `KOVA_MAIL_FROM`. Start with `set -a; . backend/.env; set +a` before `java -jar`/`./mvnw`. Resend without a verified domain sends only from `onboarding@resend.dev` and only to the Resend account's own address. If ports 587/465 are blocked (some ISPs), use Resend's port **2587** |
 | Environment | `backend/.env.example` lists every variable a server needs (no values). Locally none are needed: the `local` profile has dev values. `infra/.env.example`: optional compose passwords |
 | Database GUI | TablePlus/DBeaver: PostgreSQL, `127.0.0.1:5433`, user/password/db `kova`. Migrations are in `flyway_schema_history` |
 | JDK | Java 25 required |
