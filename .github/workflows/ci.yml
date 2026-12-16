@@ -28,9 +28,13 @@ jobs:
           cache: maven
 
       # Unit tests, Spring Modulith boundary check, and Testcontainers integration tests
-      # (Docker is available on GitHub-hosted Ubuntu runners).
+      # (Docker is available on GitHub-hosted Ubuntu runners). OpenApiSpecIT rewrites docs/api/openapi.json.
       - name: Build and test
         run: ./mvnw -B verify
+
+      # The committed contract must match what the code serves, or the frontend types would be wrong.
+      - name: OpenAPI spec is up to date
+        run: git diff --exit-code -- ../docs/api/openapi.json || (echo "::error::docs/api/openapi.json is stale. Run ./mvnw verify locally and commit it." && exit 1)
 
       - name: Upload test reports
         if: failure()
@@ -39,4 +43,31 @@ jobs:
           name: surefire-reports
           path: backend/target/surefire-reports
 
-  # Phase 1 adds: OpenAPI spec check, frontend type generation + build.
+  frontend:
+    name: Frontend types + build
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4        # version from package.json "packageManager"
+        with:
+          package_json_file: frontend/package.json
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "26"
+          cache: pnpm
+          cache-dependency-path: frontend/pnpm-lock.yaml
+
+      - run: pnpm install --frozen-lockfile
+
+      # Types are generated from the committed spec; a contract change shows up as a type error here.
+      - name: Generated API types are up to date
+        run: pnpm gen:api && git diff --exit-code -- src/lib/api/schema.d.ts
+
+      - run: pnpm lint
+      - run: pnpm typecheck
+      - run: pnpm build

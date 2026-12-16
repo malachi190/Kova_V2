@@ -20,6 +20,21 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Structured logging, MDC and tracing](#structured-logging-mdc-and-tracing)
 - [Testcontainers](#testcontainers)
 
+**Phase 1 · Identity**
+- [Spring Security filter chain + OAuth2 Resource Server](#spring-security-filter-chain--oauth2-resource-server)
+- [Refresh token rotation and reuse detection](#refresh-token-rotation-and-reuse-detection)
+- [BFF pattern and httpOnly cookies](#bff-pattern-and-httponly-cookies)
+- [Password hashing with Argon2id](#password-hashing-with-argon2id)
+- [One-time codes: HMAC, TTL and atomic checks](#one-time-codes-hmac-ttl-and-atomic-checks)
+- [TOTP two-factor codes](#totp-two-factor-codes)
+- [Field encryption with AES-GCM](#field-encryption-with-aes-gcm)
+- [Rate limiting with token buckets](#rate-limiting-with-token-buckets)
+- [Audit log through the outbox](#audit-log-through-the-outbox)
+- [Ports and adapters: providers behind interfaces](#ports-and-adapters-providers-behind-interfaces)
+- [Cursor pagination](#cursor-pagination)
+- [Contract-first types: OpenAPI → TypeScript](#contract-first-types-openapi--typescript)
+- [Spring test context caching and pausing](#spring-test-context-caching-and-pausing)
+
 ---
 
 ## Phase 0 · Setup
@@ -107,3 +122,86 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** `TestcontainersConfiguration` declares the containers with `@ServiceConnection`, which wires their random ports into Spring. `IntegrationTest` is the base class (both roles, `test` profile with fast retry timers). Spring caches the context, so all `*IT` classes share one set of containers. `TestKovaApplication` runs the whole app against containers from your IDE.
 - **Keywords to research:** `Testcontainers`, `@ServiceConnection`, `Spring test context caching`, `integration vs unit tests`, `Awaitility`
 - **Interview angle:** "Integration tests hit real Postgres and RabbitMQ in containers, so what passes in CI behaves the same in production."
+
+---
+
+## Phase 1 · Identity
+
+### Spring Security filter chain + OAuth2 Resource Server
+- **What it is:** Spring Security is a chain of servlet filters that runs before your controllers. The OAuth2 Resource Server part reads `Authorization: Bearer <token>`, checks the JWT's signature and expiry, and turns its claims into a signed-in user with authorities (roles).
+- **How Kova uses it:** `SecurityConfig` builds a stateless chain (no sessions, no CSRF because there are no cookies to forge), URL-level role gates (`/api/v1/admin/**` needs `ROLE_ADMIN`), and `@EnableMethodSecurity` for `@PreAuthorize`. `JwtConfig` provides the HS256 `JwtEncoder`/`JwtDecoder`; the `roles` claim becomes `ROLE_*` authorities. `ProblemAuthHandlers` makes 401/403 look like every other error. `CurrentUser.id()` reads the user id from the token. See ADR 0004.
+- **Keywords to research:** `SecurityFilterChain`, `OAuth2 Resource Server`, `JWT`, `HS256 vs RS256`, `JwtAuthenticationConverter`, `@PreAuthorize`, `stateless authentication`
+- **Interview angle:** "We use Spring's resource server to verify our own JWTs instead of a hand-written filter, so the security-critical parsing is framework code."
+
+### Refresh token rotation and reuse detection
+- **What it is:** a short-lived access token plus a long-lived refresh token to get new ones. *Rotation* means each refresh token works once and is replaced. *Reuse detection*: if an already-used token shows up again, someone copied it, so the whole chain ("family") is revoked.
+- **How Kova uses it:** `TokenService.refresh` locks the token row (`findForUpdate`, `SELECT … FOR UPDATE`), marks it used and issues a new one in the same `family_id`. A used token → `revokeFamily` + audit + `REFRESH_TOKEN_REUSED`. Tokens are stored only as HMACs. `@Transactional(noRollbackFor = AuthException.class)` keeps the revocation even though the request fails.
+- **Keywords to research:** `refresh token rotation`, `token family`, `OAuth 2.0 Security BCP`, `pessimistic locking`, `noRollbackFor`
+- **Interview angle:** "A stolen refresh token gets one use at most: the moment either party reuses it, both are signed out."
+
+### BFF pattern and httpOnly cookies
+- **What it is:** Backend-for-frontend: a thin server layer owned by the frontend that talks to the API for it. An `httpOnly` cookie cannot be read by JavaScript, so an XSS bug cannot steal it.
+- **How Kova uses it:** Next.js route handlers (`frontend/src/app/api/auth/*`) call Spring, move the refresh token into the `kova_rt` cookie (`httpOnly`, `SameSite=Strict`, `Path=/api/auth`) and return only the access token, which `token-store.ts` keeps in memory. On reload, `/api/auth/refresh` restores the session from the cookie. Other calls go `/api/v1/*` → Next rewrite → Spring, so there is one origin and no CORS.
+- **Keywords to research:** `backend for frontend`, `httpOnly cookie`, `SameSite`, `XSS`, `CSRF`, `token storage in SPAs`, `Next.js route handlers`, `rewrites`
+- **Interview angle:** "The browser never holds a long-lived credential: the refresh token is in a cookie JavaScript can't read, and the access token lives 15 minutes in memory."
+
+### Password hashing with Argon2id
+- **What it is:** passwords are stored as slow, salted, memory-hard hashes, so a leaked database is expensive to crack. Argon2id is the current recommendation (OWASP).
+- **How Kova uses it:** `PasswordConfig` → `Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()` (needs BouncyCastle). `AuthService` checks a dummy hash when the user doesn't exist, so "no such account" takes as long as "wrong password" (no user enumeration by timing). Five failures lock the account for 15 minutes (`User.recordFailedLogin`).
+- **Keywords to research:** `Argon2id`, `bcrypt vs Argon2`, `password salting`, `timing attack`, `user enumeration`, `account lockout`
+- **Interview angle:** "Passwords use Argon2id, and login takes the same time whether or not the email exists."
+
+### One-time codes: HMAC, TTL and atomic checks
+- **What it is:** 6-digit codes sent by email/SMS. Only 1,000,000 values exist, so a plain hash is reversible; a *keyed* hash (HMAC) with a server secret is not. Redis keys can expire on their own (TTL).
+- **How Kova uses it:** `OtpService` stores `HMAC(purpose|subject|code)` and an attempt count under `otp:<purpose>:<subject>` for 10 minutes. A small Lua script reads, counts and compares in one atomic Redis step, so parallel guesses cannot exceed 5. Codes are sent in the request, never via the outbox, so they are never stored in plain text (ADR 0005). `SecretHasher` does the HMAC.
+- **Keywords to research:** `HMAC`, `pepper`, `Redis TTL`, `Redis Lua scripting`, `atomicity`, `OTP brute force`
+- **Interview angle:** "Codes live 10 minutes as keyed hashes in Redis; checking and counting attempts is a single atomic operation."
+
+### TOTP two-factor codes
+- **What it is:** Time-based One-Time Passwords (RFC 6238): the app and server share a secret; every 30 seconds both compute `HMAC-SHA1(secret, time step)` cut to 6 digits. This is what Google Authenticator shows.
+- **How Kova uses it:** `Totp` implements it (tested against the RFC's own vectors in `TotpTest`). Admins get the secret once from `AdminCli`; it is stored encrypted. Login accepts the previous/current/next step for clock drift, and stores the last used step (`totp_last_step`) so a code cannot be replayed.
+- **Keywords to research:** `TOTP`, `HOTP`, `RFC 6238`, `base32`, `otpauth URI`, `replay attack`, `2FA`
+- **Interview angle:** "Admin sign-in needs a password and an authenticator code, and each code works once."
+
+### Field encryption with AES-GCM
+- **What it is:** encrypting single columns (like a BVN) before saving them. AES-GCM encrypts *and* authenticates: a tampered value fails to decrypt. A fresh random IV each time means equal values look different.
+- **How Kova uses it:** `FieldEncryptor` stores `base64(version | IV | ciphertext+tag)`. A context string (`vendor.bvn`, `identity.totp`) is bound in as associated data, so a value copied to another column won't decrypt. The BVN is decrypted only in the worker, right before calling the KYC provider; logs show only the last 4 digits.
+- **Keywords to research:** `AES-GCM`, `authenticated encryption`, `IV / nonce`, `AAD (associated data)`, `envelope encryption`, `key rotation`
+- **Interview angle:** "Sensitive fields are encrypted at the application layer with AES-GCM, so a database dump alone reveals nothing."
+
+### Rate limiting with token buckets
+- **What it is:** each client has a bucket of N tokens that refills over time; each request takes one; an empty bucket means 429 Too Many Requests. Keeping buckets in Redis makes the limit shared across servers.
+- **How Kova uses it:** `RateLimiter` (Bucket4j on Redis, compare-and-swap). `@RateLimit("login")` on controller methods limits per IP via `RateLimitInterceptor`; services call `RateLimiter.check("otp-send", email)` for per-subject limits. Policies are config (`kova.rate-limits.policies`). The response carries `Retry-After`.
+- **Keywords to research:** `token bucket`, `leaky bucket`, `Bucket4j`, `distributed rate limiting`, `HTTP 429`, `Retry-After`
+- **Interview angle:** "Rate limits are token buckets in Redis, per IP at the edge and per email/user in the service."
+
+### Audit log through the outbox
+- **What it is:** an append-only record of who did what, when, from where, with before/after values. It must never miss a committed action or record a rolled-back one.
+- **How Kova uses it:** `AuditTrail.record(...)` writes an `audit.recorded` event to the outbox inside the action's own transaction; the worker's `admin.audit` consumer (`AuditLogWriter`) inserts it into `audit_log`. A Postgres trigger rejects UPDATE/DELETE on that table. Admins read it at `GET /api/v1/admin/audit-log`.
+- **Keywords to research:** `audit trail`, `append-only table`, `Postgres triggers`, `transactional outbox`, `non-repudiation`
+- **Interview angle:** "Audit entries ride the same transaction as the action they describe, and the database itself refuses to edit them."
+
+### Ports and adapters: providers behind interfaces
+- **What it is:** business code depends on an interface ("port") it owns; each outside service gets an implementation ("adapter"). Swapping providers means swapping adapters, not rewriting logic.
+- **How Kova uses it:** `KycProvider` and `BankingProvider` (vendor), `EmailSender`/`SmsSender` (notifications). `@ConditionalOnProperty` picks the adapter from config (`kova.kyc.provider=simulated`). The simulators are deterministic (the last digit decides) so tests and manual runs hit every path, including a provider outage that exercises retries and the DLQ. See ADR 0006.
+- **Keywords to research:** `hexagonal architecture`, `ports and adapters`, `@ConditionalOnProperty`, `test doubles`, `dependency inversion`
+- **Interview angle:** "Each KYC vendor is one adapter class behind our own interface; we built and tested the whole flow before having any vendor keys."
+
+### Cursor pagination
+- **What it is:** instead of `page=7` (OFFSET), the client passes a pointer to the last item it saw and gets the next items after it. Stable while new rows arrive, and fast at any depth.
+- **How Kova uses it:** `AuditLogQuery.page` orders by `(occurred_at, id)` descending and returns `nextCursor` (the last id). The next query uses a row comparison `(occurred_at, id) < (…)` that the index answers directly.
+- **Keywords to research:** `keyset pagination`, `cursor pagination`, `OFFSET performance`, `row value comparison`
+- **Interview angle:** "Lists use keyset pagination, so page 1,000 is as fast as page 1 and nothing is skipped when new rows arrive."
+
+### Contract-first types: OpenAPI → TypeScript
+- **What it is:** the API describes itself in an OpenAPI document; a generator turns it into TypeScript types so the frontend can't call endpoints wrongly.
+- **How Kova uses it:** springdoc serves the spec; `OpenApiSpecIT` writes it to `docs/api/openapi.json`. `OpenApiNullability` marks record fields required unless `@Nullable`, so types are exact. `pnpm gen:api` (openapi-typescript) creates `schema.d.ts`; `openapi-fetch` uses it in `client.ts`. CI fails if either file is stale.
+- **Keywords to research:** `OpenAPI`, `springdoc`, `openapi-typescript`, `openapi-fetch`, `contract testing`, `JSpecify @Nullable`
+- **Interview angle:** "Changing the backend contract breaks the frontend build in CI, not the app in production."
+
+### Spring test context caching and pausing
+- **What it is:** Spring reuses one application context across test classes with the same configuration. Since Spring 6.2, a cached context that isn't being used is *paused*: its `Lifecycle` beans are stopped, then restarted when a test needs it again.
+- **How Kova uses it:** this bit us: Bucket4j borrowed the Redis client from Spring's connection factory; when a `@WebMvcTest` ran in between, the factory was stopped and restarted with a new client, and Bucket4j kept the old, closed connection. Fix: `RateLimitConfig` gives Bucket4j its own `RedisClient` bean (same connection details, own lifecycle).
+- **Keywords to research:** `Spring TestContext caching`, `context pausing`, `SmartLifecycle`, `LettuceConnectionFactory`, `bean lifecycle`
+- **Interview angle:** "A test-only failure exposed a real lifecycle coupling; we fixed the design rather than the test."
+

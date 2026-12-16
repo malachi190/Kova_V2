@@ -17,13 +17,14 @@ class RoleGuardTest {
     void refusesToStartWithoutARole() {
         assertThatThrownBy(() -> guard.onApplicationEvent(eventWithProfiles("local")))
                 .isInstanceOf(IllegalStateException.class)
-                .hasMessageContaining("'api' or 'worker'");
+                .hasMessageContaining("'api', 'worker' or 'cli'");
     }
 
     @Test
-    void startsWithApiOrWorker() {
+    void startsWithApiWorkerOrCli() {
         assertThatCode(() -> guard.onApplicationEvent(eventWithProfiles("api", "local"))).doesNotThrowAnyException();
         assertThatCode(() -> guard.onApplicationEvent(eventWithProfiles("worker"))).doesNotThrowAnyException();
+        assertThatCode(() -> guard.onApplicationEvent(eventWithProfiles("cli", "local"))).doesNotThrowAnyException();
     }
 
     private static ApplicationEnvironmentPreparedEvent eventWithProfiles(String... profiles) {

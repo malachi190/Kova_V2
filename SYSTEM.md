@@ -138,6 +138,7 @@ flowchart LR
 |---|---|---|
 | **API** (`profile=api`) | HTTP endpoints, auth, business writes, receives Paystack webhooks (stores + 200) | Controllers, services |
 | **Worker** (`profile=worker`) | Outbox relay, message consumers, scheduled jobs | Consumers, `@Scheduled` jobs |
+| **CLI** (`profile=cli`) | One-off commands (e.g. `create-admin`), then exits. No web server | `AdminCli` |
 
 Both run **the same jar**. Beans that belong to only one role use `@Profile("api")` or `@Profile("worker")`.
 
@@ -197,6 +198,7 @@ Kova_V2/
  │   └─ systemd/          kova-api.service, kova-worker.service
  ├─ .github/workflows/    CI + CD
  ├─ docs/adr/
+ ├─ docs/api/openapi.json  API contract (written by OpenApiSpecIT, frontend types come from it)
  ├─ SYSTEM.md
  ├─ NOTES.md
  └─ INSTRUCTIONS.md       owner's prompt log (owner writes, Claude reads)
@@ -303,6 +305,67 @@ roles: BUYER, VENDOR, ADMIN  (a user can hold several)
 - BVN verified through a `KycProvider` (EaseID / Dojah / Prembly). BVN stored **encrypted (AES-GCM)** and decrypted only when it has to be sent to the provider.
 - Bank account resolved via Paystack. The account name must match the BVN name. A Paystack **transfer recipient** is created once and its `recipient_code` stored.
 - Tier: `NEW` → `STANDARD` after **5 completed orders**.
+
+### 8.4 Implementation (Phase 1)
+
+**Endpoints** (all under `/api/v1`; errors are Problem Details with a `code`)
+
+| Endpoint | Who | What |
+|---|---|---|
+| `POST /auth/vendor/signup` | public | email + phone + password → emails a code. Repeat to resend (unverified accounts only) |
+| `POST /auth/vendor/signup/verify` | public | email + code → tokens. Roles `VENDOR` + `BUYER` |
+| `POST /auth/login` | public | email **or verified phone** + password → tokens. Not for admins |
+| `POST /auth/buyer/code` · `/auth/buyer/verify` | public | passwordless buyer sign-in; account created on first use. Refused for password accounts (`PASSWORD_LOGIN_REQUIRED`) |
+| `POST /auth/admin/login` | public | email + password + TOTP code |
+| `POST /auth/refresh` · `/auth/logout` | public | rotate / revoke a refresh token family |
+| `GET /me` · `POST /me/become-seller` | signed in | account; buyer → buyer + vendor (sets password + phone, returns new tokens) |
+| `POST /me/phone/code` · `/me/phone/verify` | signed in | set phone and verify by SMS code |
+| `GET /vendor/banks` | public | banks for payout accounts |
+| `GET/POST/PATCH /vendor/profile` | VENDOR | store name + legal name (locked once KYC is submitted) |
+| `POST /vendor/kyc` | VENDOR | BVN + date of birth → `PENDING` (needs verified phone, age ≥ 18) |
+| `POST /vendor/bank-account` | VENDOR | payout account (needs KYC `VERIFIED`); name must match |
+| `GET /admin/audit-log` | ADMIN | newest first, cursor pagination, filter by target |
+
+**Security pieces**
+
+| Piece | Detail |
+|---|---|
+| Tokens | ADR 0004. `JwtConfig` (HS256 encoder/decoder), `SecurityConfig` (stateless chain, URL role gates, CORS, Problem Details 401/403 via `ProblemAuthHandlers`), `TokenService` (rotation + reuse detection) |
+| OTP | ADR 0005. `OtpService`: HMAC in Redis, Lua check-and-count, sent synchronously via `notifications.api.Notifier` |
+| Passwords | `Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()`. Unknown users are checked against a dummy hash so timing reveals nothing |
+| Lockout | `User.recordFailedLogin`: 5 failures → `locked_until = now + 15 min` (`ACCOUNT_LOCKED`, 423). Failures commit even though the request fails (`noRollbackFor = AuthException`) |
+| Admin | `AdminCli` (profile `cli`): `create-admin --email=…` prints a generated password and TOTP secret once. TOTP (RFC 6238, `Totp`) accepts ±1 step and never the same step twice (`users.totp_last_step`). Secret stored AES-GCM encrypted |
+| Encryption | `FieldEncryptor`: AES-256-GCM, random IV, context bound as AAD (`vendor.bvn`, `identity.totp`) |
+| Hashing | `SecretHasher`: HMAC-SHA256 with `kova.security.hashing-key` for OTPs and refresh tokens |
+| Secrets | `KOVA_JWT_SECRET`, `KOVA_ENCRYPTION_KEY`, `KOVA_HASHING_KEY` (base64, ≥ 32 bytes). Dev values in `application-local.yml`, test values in `application-test.yml` |
+
+**Vendor onboarding**
+
+```mermaid
+sequenceDiagram
+    participant V as Vendor (browser)
+    participant API as API
+    participant DB as Postgres
+    participant W as Worker
+    participant K as KycProvider
+    V->>API: POST /vendor/kyc {bvn, dateOfBirth}
+    API->>DB: BVN encrypted, kyc_status=PENDING + outbox vendor.kyc-submitted (one txn)
+    API-->>V: 202 PENDING
+    W->>DB: relay publishes event
+    W->>K: verifyBvn (simulated today)
+    W->>DB: VERIFIED / REJECTED + outbox vendor.kyc-verified|rejected + audit
+    W-->>V: email (notifications.vendor-kyc)
+    V->>API: GET /vendor/profile (polls every 3 s while PENDING)
+```
+
+- Provider down → `KycProviderUnavailableException` → retries 10s/1m/5m → DLQ; status stays `PENDING`.
+- Bank account: resolved and matched **in the request** (`NameMatcher`: first and last name as whole words, any order, accents/case ignored), then a transfer recipient is created. A verified account cannot be changed yet (`BANK_ACCOUNT_SET`); changing it needs OTP + review, added with withdrawals (Phase 2).
+- Providers are interfaces chosen by config (ADR 0006). **Simulator rules** (last digit decides):
+
+| Simulator | `…0` | `…9` | `…8` | other |
+|---|---|---|---|---|
+| KYC (`kova.kyc.provider=simulated`), BVN | `NOT_FOUND` → REJECTED | `NO_MATCH` → REJECTED | provider down → retries → DLQ | `MATCH` → VERIFIED |
+| Banking (`kova.banking.provider=simulated`), account no. | not found | name of someone else | | vendor's own name (surname first) |
 
 ---
 
@@ -465,6 +528,8 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - **In-app:** `notifications` table + unread count (bell icon).
 - **PDF receipt** after payment: OpenPDF from an HTML template → R2 → link in the email.
 
+**Implemented (Phase 1):** `Notifier` (module API) for codes sent during the request (ADR 0005); `SmtpEmailSender` with Thymeleaf templates in `templates/email/`; `MailpitSmsSender` (`kova.sms.provider=mailpit`) delivers each SMS as an email to `<number>@sms.kova.local` until Termii is set up; worker consumer `notifications.vendor-kyc` emails KYC results.
+
 ---
 
 ## 15. Marketplace (Phase 3)
@@ -513,6 +578,16 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | Hosting | **Vercel** (free tier) |
 | Later | React Native (Expo) app once the web version proves itself |
 
+**Implemented (Phase 1), `frontend/`:** Next.js 16 (App Router, Cache Components on), Tailwind 4, shadcn/ui (Base UI primitives), TanStack Query.
+
+| Piece | Detail |
+|---|---|
+| BFF auth | `src/app/api/auth/session/[...path]` (sign-in calls and become-seller, fixed allow-list), `/api/auth/refresh`, `/api/auth/logout`. Refresh token in cookie `kova_rt` (`httpOnly`, `SameSite=Strict`, `Path=/api/auth`, `Secure` in prod). ADR 0004 |
+| API calls | Browser → `/api/v1/*` → `next.config.ts` rewrite → Spring (`KOVA_API_URL`, server-side env) |
+| Client | `src/lib/api/client.ts`: `openapi-fetch` typed by `schema.d.ts`; middleware adds the token, refreshes once on 401. `token-store.ts` keeps the access token in memory and serialises refreshes |
+| Types | `OpenApiSpecIT` writes `docs/api/openapi.json`; `pnpm gen:api` → `src/lib/api/schema.d.ts`. Record fields are `required` unless `@Nullable` (`OpenApiNullability`). CI fails if either file is stale |
+| Screens | `/` · `/login` (buyer code) · `/vendor/signup` · `/vendor/login` · `/vendor/onboarding` (store → phone → BVN → payout account) · `/account` (become a seller) · `/admin/login` |
+
 Screens: public home/search/listing/storefront · buyer orders/disputes · vendor onboarding/KYC, listings, orders, wallet/withdrawals · admin disputes/withdrawals/moderation/audit/DLQ.
 
 ---
@@ -521,14 +596,14 @@ Screens: public home/search/listing/storefront · buyer orders/disputes · vendo
 
 | Area | Decision |
 |---|---|
-| Rate limits | **Bucket4j + Redis.** Stricter on auth, OTP, checkout, disputes, withdrawals |
+| Rate limits | **Bucket4j + Redis.** Stricter on auth, OTP, checkout, disputes, withdrawals. `@RateLimit("policy")` on controller methods (per IP) or `RateLimiter.check(policy, key)` (per email/user). Policies in `kova.rate-limits.policies`: `login` 10/min, `otp-send` 5/10 min, `otp-verify` 20/10 min, `refresh` 30/min, `kyc-submit` 5/h, `bank-set` 5/h. 429 `RATE_LIMITED` + `Retry-After`. Bucket4j has its own Redis client (`RateLimitConfig`) |
 | Input | Body size limits, Bean Validation on all DTOs, **unknown JSON fields rejected** |
 | Web | Strict CORS (frontend origin only), security headers, HTTPS only (Caddy) |
 | Proxy | `server.forward-headers-strategy=framework` so client IPs are correct behind Caddy |
 | Secrets | Env vars only. GitHub Actions secrets → `.env` on the VPS. Never committed |
 | Encryption | BVN with **AES-GCM**, key from env. Passwords with Argon2id. OTPs and refresh tokens hashed |
 | Logs | PII masked (emails partially, phone numbers, BVN never logged) |
-| Audit log | Every admin action and money action: who, what, when, before/after, IP |
+| Audit log | Every admin action and money action: who, what, when, before/after, IP. `AuditTrail.record(...)` writes an `audit.recorded` event to the outbox in the caller's transaction; worker consumer `admin.audit` inserts into `audit_log` (append-only, enforced by a trigger). Phase 1 actions: `admin.created`, `admin.login`, `auth.account-locked`, `auth.refresh-token-reuse`, `identity.became-seller`, `vendor.kyc-submitted/verified/rejected`, `vendor.bank-account-set` |
 | Fraud | Velocity checks (orders/withdrawals per hour), new vendor limits, withdrawals > ₦500k need admin approval, amount-mismatch holds, buyer IP/user agent stored as metadata for checks |
 | Webhooks | Signature verified, raw body stored, idempotent |
 | Dependencies | Dependabot + OWASP dependency check in CI |
@@ -574,12 +649,14 @@ The **app never runs in a container.** It runs on a JDK. Docker Compose is for b
 | Run API | `./mvnw spring-boot:run -Dspring-boot.run.profiles=api,local` (port 8080, Swagger UI at `/swagger-ui.html`) |
 | Run worker | `./mvnw spring-boot:run -Dspring-boot.run.profiles=worker,local` (port 8081, Actuator only) |
 | Tests | `./mvnw test` in `backend/`: unit (`*Test`, `*Tests`) + Testcontainers integration (`*IT`). Needs Docker |
-| Frontend | `pnpm dev` in `frontend/` |
+| Frontend | `pnpm install` then `pnpm dev` in `frontend/` (port 3000). Copy `.env.example` to `.env.local` (`KOVA_API_URL=http://localhost:8080`). After an API change: `./mvnw verify` (writes `docs/api/openapi.json`) then `pnpm gen:api` |
+| Admin account | `./mvnw spring-boot:run -Dspring-boot.run.profiles=cli,local -Dspring-boot.run.arguments="create-admin --email=you@example.com"`. Prints password + TOTP secret once |
+| Codes in dev | Emails **and simulated SMS** arrive in Mailpit, http://localhost:8025 |
 | JDK | Java 25 required |
 | Editor | VS Code (WSL) with the extensions in `.vscode/extensions.json` |
 
 ### 22.2 CI/CD (GitHub Actions)
-- **CI** (every push/PR): build → unit + integration tests (Testcontainers) → OpenAPI spec check → frontend type generation + build.
+- **CI** (every push/PR): build → unit + integration tests (Testcontainers) → OpenAPI spec check (`docs/api/openapi.json` must match the code) → frontend: regenerate types (must match `schema.d.ts`), lint, typecheck, build.
 - **CD** (merge to `main`): build the jar → copy to the VPS over SSH → restart `kova-api` and `kova-worker` systemd services → health check. Flyway migrates on startup.
 - Frontend auto-deploys on **Vercel**.
 
@@ -609,7 +686,8 @@ Done: all items below, 231 tests passing, ADRs 0001–0003. Open: MinIO replacem
 - JSON logging, Actuator, springdoc
 - CI workflow, Testcontainers base test class
 
-### Phase 1: Identity
+### Phase 1: Identity ✅ (2026-12-16)
+Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0006. KYC, bank lookup/recipient and SMS run on **simulators** until there are keys (owner decision; §24).
 - Users + roles, vendor signup (password + OTP), buyer passwordless login
 - JWT (Resource Server) + refresh rotation + reuse detection
 - Admin seed CLI + TOTP
@@ -649,4 +727,8 @@ Done: all items below, 231 tests passing, ADRs 0001–0003. Open: MinIO replacem
 - Which KYC provider (EaseID / Dojah / Prembly) to keep after the trials.
 - Email provider (Resend vs Brevo) and Termii sender ID approval.
 - **Local object storage:** MinIO images are no longer published. Pick an S3-compatible replacement for `compose.dev.yml` (RustFS or SeaweedFS both pull fine) before Phase 2 receipts/evidence uploads.
+- **Real providers** (ADR 0006): pick and wire the KYC provider (`kova.kyc.provider`), Paystack for bank list / account resolve / transfer recipients (`kova.banking.provider`, with the Phase 2 Paystack client), Termii for SMS (`kova.sms.provider`). Simulators must be off in prod.
+- **Client IP behind the BFF:** with Next.js (Vercel) in front, Spring sees the Vercel server's IP, so per-IP rate limits would lump users together. Before launch: forward the real client IP from the BFF and trust it only from known proxies (Caddy `trusted_proxies`).
+- **Changing a payout account:** blocked for now; needs OTP + admin review (with withdrawals, Phase 2).
+- **Refresh token cleanup:** expired rows in `refresh_tokens` are removed by the daily cleanup job (§7, Phase 2).
 - **OWASP dependency check (§19):** needs a free NVD API key stored as a GitHub Actions secret; without one the scan is too slow and gets rate-limited. Dependabot is already on.

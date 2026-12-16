@@ -12,6 +12,19 @@ springdoc:                      # the worker profile turns these off; the api ro
     enabled: true
 
 kova:
+  security:
+    jwt-secret: dGVzdC1vbmx5LWp3dC1zZWNyZXQta292YS10ZXN0cy0wMDAwMDA=
+    encryption-key: dGVzdC1vbmx5LWVuY3J5cHRpb24ta2V5LWtvdmEtMDAw
+    hashing-key: dGVzdC1vbmx5LWhhc2hpbmcta2V5LWtvdmEtdGVzdHMtMDA=
+  rate-limits:          # tests share one IP; per-IP limits are tested with the tight policy below
+    policies:
+      login:      { capacity: 10000, period: 1m }
+      otp-send:   { capacity: 10000, period: 1m }
+      otp-verify: { capacity: 10000, period: 1m }
+      refresh:    { capacity: 10000, period: 1m }
+      kyc-submit: { capacity: 10000, period: 1m }
+      bank-set:   { capacity: 10000, period: 1m }
+      test-tight: { capacity: 2, period: 1h }
   messaging:
     retry-delays: 200ms, 200ms, 200ms
     relay-interval: 100ms

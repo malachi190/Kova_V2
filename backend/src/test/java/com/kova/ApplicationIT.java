@@ -4,7 +4,6 @@ import static org.assertj.core.api.Assertions.assertThat;
 
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
-import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.ResponseEntity;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,9 +11,6 @@ import org.springframework.web.client.RestClient;
 
 /** The whole app starts against real services, Flyway migrates, and the operational endpoints answer. */
 class ApplicationIT extends IntegrationTest {
-
-    @Value("${local.server.port}")
-    int port;
 
     @Autowired
     JdbcClient jdbc;
@@ -43,11 +39,13 @@ class ApplicationIT extends IntegrationTest {
     }
 
     @Test
-    void flywayCreatedTheSharedTables() {
+    void flywayCreatedAllTables() {
         assertThat(jdbc.sql("""
                         SELECT count(*) FROM information_schema.tables
-                        WHERE table_name IN ('outbox', 'processed_messages', 'event_publication')
+                        WHERE table_name IN ('outbox', 'processed_messages', 'event_publication', 'users',
+                                             'user_roles', 'buyer_profiles', 'refresh_tokens', 'vendor_profiles',
+                                             'audit_log')
                         """)
-                .query(Long.class).single()).isEqualTo(3);
+                .query(Long.class).single()).isEqualTo(9);
     }
 }

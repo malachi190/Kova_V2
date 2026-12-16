@@ -1,0 +1,12 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="en">
+<head><meta charset="UTF-8"><title>Your Kova code</title></head>
+<body style="font-family: Arial, sans-serif; color: #111; max-width: 480px; margin: 0 auto; padding: 24px;">
+  <h2 style="margin: 0 0 16px;">Kova</h2>
+  <p>Use this code to <span th:text="${purpose}">sign in to Kova</span>:</p>
+  <p style="font-size: 32px; font-weight: bold; letter-spacing: 6px; margin: 16px 0;" th:text="${code}">123456</p>
+  <p>It expires in <span th:text="${minutes}">10</span> minutes.</p>
+  <p style="color: #555; font-size: 13px;">Never share this code with anyone, including Kova staff.
+    If you did not ask for it, you can ignore this email.</p>
+</body>
+</html>

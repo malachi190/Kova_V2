@@ -42,6 +42,8 @@ spring:
 
   data:
     redis:
+      repositories:
+        enabled: false                           # Redis holds counters and codes only, no entities
       host: ${KOVA_REDIS_HOST:localhost}
       port: ${KOVA_REDIS_PORT:6379}
       password: ${KOVA_REDIS_PASSWORD:}
@@ -62,11 +64,46 @@ spring:
     problemdetails:
       enabled: true
 
+  mail:
+    host: ${KOVA_SMTP_HOST:localhost}
+    port: ${KOVA_SMTP_PORT:1025}
+    username: ${KOVA_SMTP_USER:}
+    password: ${KOVA_SMTP_PASSWORD:}
+
+  thymeleaf:
+    check-template-location: false                # templates are for emails/PDFs, not web pages
+
 server:
   forward-headers-strategy: framework             # real client IPs behind Caddy
   shutdown: graceful
 
 kova:
+  security:                                       # secrets: env vars only (dev values in application-local.yml)
+    jwt-secret: ${KOVA_JWT_SECRET:}
+    encryption-key: ${KOVA_ENCRYPTION_KEY:}
+    hashing-key: ${KOVA_HASHING_KEY:}
+    frontend-origin: ${KOVA_FRONTEND_ORIGIN:http://localhost:3000}
+  identity:
+    otp-ttl: 10m
+    otp-max-attempts: 5
+    max-failed-logins: 5
+    lock-duration: 15m
+  rate-limits:                                    # per client IP (@RateLimit) or per subject (RateLimiter.check)
+    policies:
+      login:      { capacity: 10, period: 1m }
+      otp-send:   { capacity: 5,  period: 10m }
+      otp-verify: { capacity: 20, period: 10m }
+      refresh:    { capacity: 30, period: 1m }
+      kyc-submit: { capacity: 5,  period: 1h }
+      bank-set:   { capacity: 5,  period: 1h }
+  mail:
+    from: ${KOVA_MAIL_FROM:Kova <no-reply@kova.local>}
+  sms:
+    provider: ${KOVA_SMS_PROVIDER:mailpit}        # mailpit = simulated until Termii is set up (SYSTEM.md §24)
+  kyc:
+    provider: ${KOVA_KYC_PROVIDER:simulated}      # simulated until a sandbox key exists (SYSTEM.md §24)
+  banking:
+    provider: ${KOVA_BANKING_PROVIDER:simulated}  # simulated until Paystack keys exist (Phase 2)
   messaging:
     exchange: kova.events
     retry-delays: 10s, 1m, 5m

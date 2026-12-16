@@ -6,6 +6,13 @@ spring:
     redis:
       port: 6380                                  # compose port, avoids a WSL-native Redis on 6379
 
+kova:
+  security:
+    # Dev-only keys. Never use these anywhere else; prod reads KOVA_* env vars.
+    jwt-secret: ZGV2LW9ubHktand0LXNlY3JldC1rb3ZhLWxvY2FsLTAwMDAwMDAwMDA=
+    encryption-key: ZGV2LW9ubHktZW5jcnlwdGlvbi1rZXkta292YS0wMDA=
+    hashing-key: ZGV2LW9ubHktaGFzaGluZy1rZXkta292YS1sb2NhbC0wMDA=
+
 logging:
   structured:
     format:

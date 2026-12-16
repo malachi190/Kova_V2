@@ -3,6 +3,7 @@ package com.kova.shared.error;
 import static org.assertj.core.api.Assertions.assertThat;
 
 import com.kova.shared.web.WebConfig;
+import com.kova.support.PermitAllSecurity;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.NotBlank;
 import jakarta.validation.constraints.Positive;
@@ -22,7 +23,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 /** Every error has the same Problem Details shape with {@code code} and {@code requestId}. */
 @WebMvcTest(controllers = ErrorFormatTest.ErrorTestController.class)
-@Import({ErrorFormatTest.ErrorTestController.class, WebConfig.class})
+@Import({ErrorFormatTest.ErrorTestController.class, WebConfig.class, PermitAllSecurity.class})
 @ActiveProfiles("api")
 class ErrorFormatTest {
 
