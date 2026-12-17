@@ -47,3 +47,7 @@
 6. Yes i agree... ask for delivery address upon checkout
 7. Yes homepage should be the newest listings, even when we do add search, it would be in the main page alongside the latest listings grid.
 - Lastly sellers should also be able to see other listings in the app just as well as buyers, a seller can be a buyer too you know.
+- New Token for kova: [removed by Claude]
+- Access key: [removed by Claude; in backend/.env]
+- Secret key: [removed by Claude; in backend/.env]
+- Public access url: [in backend/.env]
