@@ -534,7 +534,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - **In-app:** `notifications` table + unread count (bell icon).
 - **PDF receipt** after payment: the email has a "Download receipt" button; the PDF is generated from the order when it is clicked (OpenPDF from an HTML template). **Not stored** (owner decision 2026-12-17).
 
-**Implemented (Phase 1):** `Notifier` (module API) for codes sent during the request (ADR 0005); `SmtpEmailSender`; worker consumer `notifications.vendor-kyc` emails KYC results (`kyc-verified` / `kyc-rejected`, with a link back to `/vendor/onboarding`).
+**Implemented (Phase 1):** `shared.notify.Notifier` (implemented here; in `shared` so identity does not depend on notifications) for codes sent during the request (ADR 0005); `SmtpEmailSender`; worker consumer `notifications.vendor-kyc` emails KYC results (`kyc-verified` / `kyc-rejected`, with a link back to `/vendor/onboarding`).
 
 **Email templates: React Email → Thymeleaf.** Designed in `emails/` (React Email 6, `pnpm dev` = live preview on :3001 with sample data). `pnpm export` renders each component to `backend/src/main/resources/templates/email/<name>.html`, which `EmailTemplates` fills at send time: text placeholders are Thymeleaf inline expressions (`[[${code}]]`, escaped), links are written `href="${x}"` and rewritten to `th:href`. The generated HTML is committed (the backend never runs Node); CI fails if it is stale. Layout: forest header with the logo, white card, footer with why you got it. The logo (`resources/email/kova-logo.png`, 2×) is attached inline as `cid:kova-logo`, so it shows without remote images. System fonts only (web fonts don't load in Gmail/Outlook). Templates: `otp`, `kyc-verified`, `kyc-rejected`.
 

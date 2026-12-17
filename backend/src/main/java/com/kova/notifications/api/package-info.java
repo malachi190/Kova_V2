@@ -1,4 +1,4 @@
-/** What other modules may call: {@link com.kova.notifications.api.Notifier}. */
+/** Notification endpoints: the bell and PDF receipts. Codes go through {@link com.kova.shared.notify.Notifier}. */
 @NamedInterface("api")
 package com.kova.notifications.api;
 

@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html xmlns="http://www.w3.org/1999/xhtml" xmlns:th="http://www.thymeleaf.org">
+<head>
+  <meta charset="UTF-8" />
+  <title th:text="'Kova receipt ' + ${ref}">Kova receipt</title>
+  <style>
+    @page { size: A4; margin: 0; }
+    body { font-family: Helvetica, Arial, sans-serif; color: #0f1a14; margin: 0; font-size: 11pt; }
+    .band { background: #0b3b2c; padding: 26pt 40pt; }
+    .band img { height: 26pt; }
+    .band .tag { color: #dcf5e6; font-size: 10pt; margin-top: 6pt; }
+    .main { padding: 30pt 40pt 0; }
+    h1 { font-size: 22pt; margin: 0 0 4pt; }
+    .muted { color: #6b7a71; }
+    .pill { display: inline-block; background: #dcf5e6; color: #0b3b2c; font-weight: bold; font-size: 9pt;
+            padding: 4pt 10pt; border-radius: 10pt; }
+    table { width: 100%; border-collapse: collapse; }
+    .meta td { padding: 3pt 0; vertical-align: top; }
+    .meta td.k { color: #6b7a71; width: 32%; }
+    .lines { margin-top: 18pt; }
+    .lines th { text-align: left; font-size: 9pt; color: #6b7a71; text-transform: uppercase; letter-spacing: 0.5pt;
+                border-bottom: 1pt solid #e3e9e1; padding: 0 0 6pt; }
+    .lines td { padding: 9pt 0; border-bottom: 1pt solid #e3e9e1; }
+    .r { text-align: right; }
+    .total td { font-weight: bold; font-size: 13pt; border-bottom: none; padding-top: 12pt; }
+    .note { margin-top: 26pt; background: #f6f8f4; border-radius: 10pt; padding: 12pt 14pt; font-size: 10pt; color: #3b4a41; }
+    .foot { margin-top: 30pt; font-size: 9pt; color: #6b7a71; }
+  </style>
+</head>
+<body>
+  <div class="band">
+    <img src="kova-logo.png" alt="Kova" />
+    <div class="tag">Shop from verified sellers. Your money waits until your order arrives.</div>
+  </div>
+  <div class="main">
+    <span class="pill">Payment receipt</span>
+    <h1 th:text="${ref}">KV-XXXXXX</h1>
+    <div class="muted" th:text="'Paid ' + ${paidAt}">Paid</div>
+
+    <table class="meta" style="margin-top: 18pt;">
+      <tr><td class="k">Buyer</td><td th:text="${buyerEmail}">buyer@example.com</td></tr>
+      <tr><td class="k">Seller</td><td th:text="${storeName}">Store</td></tr>
+      <tr><td class="k">Deliver to</td><td th:text="${deliverTo}">Address</td></tr>
+      <tr><td class="k">Order status</td><td th:text="${status}">Paid</td></tr>
+    </table>
+
+    <table class="lines">
+      <tr><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Amount</th></tr>
+      <tr>
+        <td th:text="${title}">Item</td>
+        <td class="r" th:text="${quantity}">1</td>
+        <td class="r" th:text="${unitPrice}">NGN 0.00</td>
+        <td class="r" th:text="${price}">NGN 0.00</td>
+      </tr>
+      <tr><td colspan="3">Service fee</td><td class="r" th:text="${serviceFee}">NGN 0.00</td></tr>
+      <tr class="total"><td colspan="3">Total paid</td><td class="r" th:text="${total}">NGN 0.00</td></tr>
+    </table>
+
+    <div class="note">
+      Kova holds the seller's payment until you confirm delivery. If something is wrong, report it from
+      your order page before the confirmation window closes.
+    </div>
+    <div class="foot" th:text="'Receipt generated ' + ${generatedAt} + ' · Kova order ' + ${ref}">Receipt</div>
+  </div>
+</body>
+</html>
