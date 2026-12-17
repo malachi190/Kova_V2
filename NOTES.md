@@ -153,18 +153,6 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **Keywords to research:** `Argon2id`, `bcrypt vs Argon2`, `password salting`, `timing attack`, `user enumeration`, `account lockout`
 - **Interview angle:** "Passwords use Argon2id, and login takes the same time whether or not the email exists."
 
-### One-time codes: HMAC, TTL and atomic checks
-- **What it is:** 6-digit codes sent by email/SMS. Only 1,000,000 values exist, so a plain hash is reversible; a *keyed* hash (HMAC) with a server secret is not. Redis keys can expire on their own (TTL).
-- **How Kova uses it:** `OtpService` stores `HMAC(purpose|subject|code)` and an attempt count under `otp:<purpose>:<subject>` for 10 minutes. A small Lua script reads, counts and compares in one atomic Redis step, so parallel guesses cannot exceed 5. Codes are sent in the request, never via the outbox, so they are never stored in plain text (ADR 0005). `SecretHasher` does the HMAC.
-- **Keywords to research:** `HMAC`, `pepper`, `Redis TTL`, `Redis Lua scripting`, `atomicity`, `OTP brute force`
-- **Interview angle:** "Codes live 10 minutes as keyed hashes in Redis; checking and counting attempts is a single atomic operation."
-
-### TOTP two-factor codes
-- **What it is:** Time-based One-Time Passwords (RFC 6238): the app and server share a secret; every 30 seconds both compute `HMAC-SHA1(secret, time step)` cut to 6 digits. This is what Google Authenticator shows.
-- **How Kova uses it:** `Totp` implements it (tested against the RFC's own vectors in `TotpTest`). Admins get the secret once from `AdminCli`; it is stored encrypted. Login accepts the previous/current/next step for clock drift, and stores the last used step (`totp_last_step`) so a code cannot be replayed.
-- **Keywords to research:** `TOTP`, `HOTP`, `RFC 6238`, `base32`, `otpauth URI`, `replay attack`, `2FA`
-- **Interview angle:** "Admin sign-in needs a password and an authenticator code, and each code works once."
-
 ### Field encryption with AES-GCM
 - **What it is:** encrypting single columns (like a BVN) before saving them. AES-GCM encrypts *and* authenticates: a tampered value fails to decrypt. A fresh random IV each time means equal values look different.
 - **How Kova uses it:** `FieldEncryptor` stores `base64(version | IV | ciphertext+tag)`. A context string (`vendor.bvn`, `identity.totp`) is bound in as associated data, so a value copied to another column won't decrypt. The BVN is decrypted only in the worker, right before calling the KYC provider; logs show only the last 4 digits.

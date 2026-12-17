@@ -27,3 +27,8 @@
 - You can install this skill if it helps you build this better: npx skills add https://github.com/anthropics/skills --skill frontend-design
 - I am delegating all the choices to you for Logo, colors, and fonts (Jus make sure to include a touch og green -- its my fave color)
 - Yes i agress for the last point/question.
+
+### Phase 2
+- Begin phase 2, escrow engine
+- Skip sms notification, implement the rest.
+- Work on the listing page for displayed to the seller and buyer,, seller should have a more detailed dashboard that covers adding a listing and other seller related features.
