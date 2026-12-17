@@ -7,6 +7,8 @@ public enum EntryType {
     WITHDRAWAL_REQUESTED,
     WITHDRAWAL_SUCCEEDED,
     WITHDRAWAL_FAILED,
+    /** A transfer that succeeded came back (Paystack {@code transfer.reversed}). */
+    WITHDRAWAL_REVERSED,
     REFUND_PRICE_ONLY,
     REFUND_FULL_MINUS_PROVIDER_FEE
 }

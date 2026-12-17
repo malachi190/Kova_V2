@@ -9,29 +9,16 @@ import com.kova.ledger.api.Ledger;
 import com.kova.orders.application.OrderSweeper;
 import com.kova.payments.api.PaymentGateway.RefundStatus;
 import com.kova.payments.api.PaystackFees;
-import com.kova.payments.infrastructure.SimulatedPaymentGateway;
 import com.kova.shared.money.Money;
 import com.kova.support.Api.Response;
-import java.nio.charset.StandardCharsets;
 import java.time.Duration;
-import java.util.HexFormat;
 import java.util.Map;
 import java.util.UUID;
-import javax.crypto.Mac;
-import javax.crypto.spec.SecretKeySpec;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
-import org.springframework.http.MediaType;
 import org.springframework.jdbc.core.simple.JdbcClient;
-import org.springframework.web.client.RestClient;
 
 class OrderIT extends IntegrationTest {
-
-    static final Map<String, Object> ADDRESS = Map.of("name", "Tunde Bakare", "phone", "+2348012345678",
-            "address", "12 Allen Avenue", "city", "Ikeja", "state", "Lagos");
-
-    @Autowired
-    SimulatedPaymentGateway paystack;
 
     @Autowired
     Ledger ledger;
@@ -154,8 +141,8 @@ class OrderIT extends IntegrationTest {
 
         String body = "{\"event\":\"charge.success\",\"data\":{\"id\":9001,\"status\":\"success\",\"reference\":\"" + id + "\"}}";
         assertThat(webhook(body, "wrong-signature")).isEqualTo(401);
-        assertThat(webhook(body, sign(body))).isEqualTo(200);
-        assertThat(webhook(body, sign(body))).isEqualTo(200); // duplicate: stored once
+        assertThat(webhook(body)).isEqualTo(200);
+        assertThat(webhook(body)).isEqualTo(200); // duplicate: stored once
         awaitStatus(id, "PAID");
         assertThat(jdbc.sql("SELECT count(*) FROM payment_webhook_events WHERE reference = :r").param("r", id)
                 .query(Long.class).single()).isEqualTo(1);
@@ -362,20 +349,5 @@ class OrderIT extends IntegrationTest {
                 WHERE a.type = 'VENDOR_PENDING'
                 """).query(Long.class).single();
         assertThat(ledgerPending).isEqualTo(ordersInEscrow);
-    }
-
-    // ---- webhook + admin helpers --------------------------------------------------------------------
-
-    int webhook(String body, String signature) {
-        return RestClient.create("http://localhost:" + port).post().uri("/api/v1/payments/paystack/webhook")
-                .contentType(MediaType.APPLICATION_JSON).header("x-paystack-signature", signature).body(body)
-                .retrieve().onStatus(s -> true, (q, r) -> {
-                }).toBodilessEntity().getStatusCode().value();
-    }
-
-    static String sign(String body) throws Exception {
-        Mac mac = Mac.getInstance("HmacSHA512");
-        mac.init(new SecretKeySpec("sk_test_kova_integration_tests_only".getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
-        return HexFormat.of().formatHex(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
     }
 }

@@ -126,6 +126,26 @@ class LedgerService implements Ledger {
                 .orElse(0L));
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<Movement> statement(UUID vendorId, int limit) {
+        return jdbc.sql("""
+                        SELECT e.created_at, e.type, e.reference, a.type AS account, l.credit - l.debit AS change
+                        FROM journal_lines l
+                        JOIN journal_entries e ON e.id = l.entry_id
+                        JOIN ledger_accounts a ON a.id = l.account_id
+                        WHERE a.owner_id = :vendor
+                        ORDER BY e.created_at DESC, l.id DESC
+                        LIMIT :limit
+                        """)
+                .param("vendor", vendorId)
+                .param("limit", limit)
+                .query((rs, i) -> new Movement(rs.getTimestamp(1).toInstant(),
+                        com.kova.ledger.api.EntryType.valueOf(rs.getString(2)), rs.getString(3),
+                        com.kova.ledger.api.AccountType.valueOf(rs.getString(4)), rs.getLong(5)))
+                .list();
+    }
+
     /** Finds the account, creating it on first use. Safe under concurrency (unique indexes + DO NOTHING). */
     private UUID accountId(Account account, Instant now) {
         jdbc.sql("""

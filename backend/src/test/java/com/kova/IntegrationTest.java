@@ -3,9 +3,16 @@ package com.kova;
 import com.kova.shared.messaging.ProbeConsumerConfig;
 import com.kova.identity.application.AdminProvisioning;
 import com.kova.identity.domain.Totp;
+import com.kova.payments.infrastructure.SimulatedPaymentGateway;
 import com.kova.support.Api;
 import com.kova.support.MailpitClient;
 import java.time.Duration;
+import org.springframework.web.client.RestClient;
+import org.springframework.http.MediaType;
+import javax.crypto.spec.SecretKeySpec;
+import javax.crypto.Mac;
+import java.util.HexFormat;
+import java.nio.charset.StandardCharsets;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
@@ -105,6 +112,54 @@ public abstract class IntegrationTest {
         String code = Totp.codeAt(admin.totpSecret(), Totp.stepAt(Instant.now()));
         return api.post("/api/v1/auth/admin/login", Map.of("email", admin.email(), "password", admin.password(),
                 "totpCode", code)).text("accessToken");
+    }
+
+    @Autowired
+    protected SimulatedPaymentGateway paystack;
+
+    protected static final Map<String, Object> ADDRESS = Map.of("name", "Tunde Bakare", "phone", "+2348012345678",
+            "address", "12 Allen Avenue", "city", "Ikeja", "state", "Lagos");
+
+    /** A buyer buys one item from the seller and pays (simulated Paystack). Returns the order id. */
+    protected String paidOrder(Seller seller, Buyer buyer, long priceNaira) {
+        String listing = liveListing(seller, priceNaira, 1);
+        String order = api.post("/api/v1/orders", Map.of("listingId", listing, "quantity", 1, "delivery", ADDRESS),
+                buyer.token()).text("id");
+        paystack.pay(order);
+        api.post("/api/v1/orders/" + order + "/verify-payment", null, buyer.token());
+        return order;
+    }
+
+    /** A sale shipped and confirmed: the price is in the seller's Available balance. Returns the order id. */
+    protected String completedSale(Seller seller, long priceNaira) {
+        Buyer buyer = buyer();
+        String order = paidOrder(seller, buyer, priceNaira);
+        api.post("/api/v1/vendor/orders/" + order + "/ship", null, seller.token());
+        api.post("/api/v1/orders/" + order + "/confirm", null, buyer.token());
+        return order;
+    }
+
+    /** Posts a Paystack webhook with the given signature; returns the HTTP status. */
+    protected int webhook(String body, String signature) {
+        return RestClient.create("http://localhost:" + port).post().uri("/api/v1/payments/paystack/webhook")
+                .contentType(MediaType.APPLICATION_JSON).header("x-paystack-signature", signature).body(body)
+                .retrieve().onStatus(st -> true, (q, r) -> {
+                }).toBodilessEntity().getStatusCode().value();
+    }
+
+    /** Posts a correctly signed Paystack webhook (test secret key). */
+    protected int webhook(String body) {
+        return webhook(body, sign(body));
+    }
+
+    protected static String sign(String body) {
+        try {
+            Mac mac = Mac.getInstance("HmacSHA512");
+            mac.init(new SecretKeySpec("sk_test_kova_integration_tests_only".getBytes(StandardCharsets.UTF_8), "HmacSHA512"));
+            return HexFormat.of().formatHex(mac.doFinal(body.getBytes(StandardCharsets.UTF_8)));
+        } catch (java.security.GeneralSecurityException e) {
+            throw new IllegalStateException(e);
+        }
     }
 
     /** A fresh valid Nigerian mobile number (+23480 + 8 random digits). */

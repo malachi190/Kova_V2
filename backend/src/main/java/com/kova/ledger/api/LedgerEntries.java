@@ -42,10 +42,28 @@ public final class LedgerEntries {
 
     /** Paystack paid the vendor W; the transfer fee + stamp duty T comes out of the payout reserve. */
     public static JournalEntry withdrawalSucceeded(UUID withdrawalId, UUID vendorId, Money amount, Money transferCost) {
+        return withdrawalSucceeded(withdrawalId, vendorId, amount, transferCost, Money.ZERO);
+    }
+
+    /**
+     * As above, with T split: what the payout reserve can cover, and the rest from Kova's fee revenue
+     * (many small withdrawals can cost more than the ₦100 reserved per order).
+     */
+    public static JournalEntry withdrawalSucceeded(UUID withdrawalId, UUID vendorId, Money amount, Money fromReserve,
+                                                   Money fromRevenue) {
         return JournalEntry.builder(EntryType.WITHDRAWAL_SUCCEEDED, withdrawalId.toString(), "withdrawal-succeeded:" + withdrawalId)
                 .debit(Account.withdrawalPending(vendorId), amount)
-                .debit(Account.payoutReserve(), transferCost)
-                .credit(Account.clearing(), amount.plus(transferCost))
+                .debit(Account.payoutReserve(), fromReserve)
+                .debit(Account.feeRevenue(), fromRevenue)
+                .credit(Account.clearing(), amount.plus(fromReserve).plus(fromRevenue))
+                .build();
+    }
+
+    /** A paid-out transfer was reversed: the money is back in Kova's balance and the vendor's Available. */
+    public static JournalEntry withdrawalReversed(UUID withdrawalId, UUID vendorId, Money amount) {
+        return JournalEntry.builder(EntryType.WITHDRAWAL_REVERSED, withdrawalId.toString(), "withdrawal-reversed:" + withdrawalId)
+                .debit(Account.clearing(), amount)
+                .credit(Account.vendorAvailable(vendorId), amount)
                 .build();
     }
 
