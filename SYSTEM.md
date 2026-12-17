@@ -638,6 +638,20 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | API calls | Browser → `/api/v1/*` → `next.config.ts` rewrite → Spring (`KOVA_API_URL`, server-side env) |
 | Client | `src/lib/api/client.ts`: `openapi-fetch` typed by `schema.d.ts`; middleware adds the token, refreshes once on 401. `token-store.ts` keeps the access token in memory and serialises refreshes |
 | Types | `OpenApiSpecIT` writes `docs/api/openapi.json`; `pnpm gen:api` → `src/lib/api/schema.d.ts`. Record fields are `required` unless `@Nullable` (`OpenApiNullability`). CI fails if either file is stale |
+
+**Implemented (Phase 2), `frontend/`:**
+
+| Area | Pages |
+|---|---|
+| Public | `/` hero + **Just listed** grid: first 24 rendered on the server (`lib/server/public-api.ts`, no cache, so new listings show at once), more with *Show more* (cursor, TanStack `useInfiniteQuery`). `/listings/[id]` server-rendered for sharing and SEO; a draft or paused listing falls back to a signed-in fetch so its seller can still open it. Buy box: quantity, live quote, *Buy now*; the seller sees *Manage listing* instead |
+| Buying | `/checkout/[listingId]?qty=` delivery address (remembered on the device), then Paystack. Paystack returns to `/orders/[id]?checkout=done`, which calls `verify-payment` and polls until paid. `/orders`, `/orders/[id]` (timeline, cancel, *I got it*, *Report a problem* with photos, dispute outcome), `/orders/[id]/receipt` (PDF fetched with the session and shown from memory) |
+| Seller (`/seller`) | Overview (wallet, to ship, 30-day sales, setup reminder), Listings (filter by status, create, edit, photos straight to R2, cover, publish / pause / delete), Orders (by stage; ship with tracking note, cancel), Wallet (balances, withdraw: amount → emailed code → confirm with a fresh `Idempotency-Key`; withdrawals; statement), Disputes (respond with photos), Settings |
+| Admin (`/admin`) | Today (counts), Withdrawals (approve / decline), Disputes (both sides' notes and photos, past losses, refund or release with a reason), Payments (held payments, failed refunds), Reconciliation (runs + *check today so far*) |
+| Everywhere | Header: Orders, Seller / Admin by role, **bell** (unread count every 30 s; opening it marks all read), Account. Sign-in returns to `?next=` (same-site paths only) |
+
+- Role checks sit in each page (`components/gates.tsx`), not in the layouts, so Next's instant-navigation check can render the page segment. The API enforces the same rules.
+- Photos use a plain `<img>` (`components/market/photo.tsx`): they come from the bucket's CDN at upload size.
+- Amounts are kobo in the API and shown with `naira()` (`lib/format.ts`); dates in Lagos time.
 | Screens | `/` · `/login` (buyer code) · `/vendor/signup` · `/vendor/login` · `/vendor/onboarding` (store → BVN → payout account) · `/account` (become a seller) · `/admin/login` |
 
 Screens: public home/search/listing/storefront · buyer orders/disputes · vendor onboarding/KYC, listings, orders, wallet/withdrawals · admin disputes/withdrawals/moderation/audit/DLQ.
@@ -721,7 +735,7 @@ The **app never runs in a container.** It runs on a JDK. Docker Compose is for b
 | Piece | Detail |
 |---|---|
 | Services | `docker compose -f infra/compose.dev.yml up -d`: Postgres 18 (**host port 5433**), Redis 8 (**6380**), RabbitMQ 4 + management UI (5672, 15672), **Mailpit** (1025, UI 8025). Non-default ports avoid a Postgres/Redis already installed in WSL; `application-local.yml` points at them |
-| Object storage | **Pending.** MinIO no longer publishes Docker images. Replacement (S3-compatible) to be chosen, see §24 |
+| Object storage | Cloudflare R2 directly, also in development (owner decision 2026-12-17; no local stand-in). Tests use the simulated storage |
 | Run API | `./mvnw spring-boot:run -Dspring-boot.run.profiles=api,local` (port 8080, Swagger UI at `/swagger-ui.html`) |
 | Run worker | `./mvnw spring-boot:run -Dspring-boot.run.profiles=worker,local` (port 8081, Actuator only) |
 | Tests | `./mvnw test` in `backend/`: unit (`*Test`, `*Tests`) + Testcontainers integration (`*IT`). Needs Docker |
@@ -776,7 +790,8 @@ Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0
 - Rate limits, guardrails, audit log
 - Next.js skeleton: BFF auth, login/signup, vendor onboarding screens, OpenAPI type generation
 
-### Phase 2: Escrow engine
+### Phase 2: Escrow engine ✅ (2026-12-17)
+Done: all items below; backend tests passing, frontend lint/typecheck/build clean, ADRs 0007–0009. Smoke-tested on the running stack with **Paystack test mode** (real checkout URL) and **R2** (presigned upload, public photo URL). Payouts stay **simulated** locally (`KOVA_PAYOUTS_PROVIDER=simulated`). Backup copy job moved to Phase 5 (no production database yet).
 Owner decisions (2026-12-17): Paystack **test mode** (real API, keys in env); listing **photos moved here from Phase 3** (Cloudflare R2); disputes and admin screens stay in this phase (needed to test withdrawals and refunds); no SMS; PDF receipts generated on demand.
 - Listings (title, description, price, stock, delivery window, up to 6 photos on R2) + stock reservation
 - Home page = newest listings grid (search joins it in Phase 3); listing page; sellers browse and buy like buyers
@@ -813,7 +828,10 @@ Owner decisions (2026-12-17): Paystack **test mode** (real API, keys in env); li
 - **Object storage:** R2 is used directly in development (owner decision 2026-12-17), so no local S3 stand-in is needed. Before launch use a **separate production bucket** and keys.
 - **Real providers** (ADR 0006): pick and wire the KYC provider (`kova.kyc.provider`), Paystack for bank list / account resolve / transfer recipients (`kova.banking.provider`, with the Phase 2 Paystack client). Simulators must be off in prod.
 - **Client IP behind the BFF:** with Next.js (Vercel) in front, Spring sees the Vercel server's IP, so per-IP rate limits would lump users together. Before launch: forward the real client IP from the BFF and trust it only from known proxies (Caddy `trusted_proxies`).
-- **Changing a payout account:** blocked for now; needs OTP + admin review (with withdrawals, Phase 2).
+- **Changing a payout account:** still blocked; needs OTP + admin review. Not built in Phase 2; plan it with Phase 3.
 - **SMS (owner decision 2026-12-16: later):** Termii + sender ID approval, `SmsSender`, phone verification by code, phone + password sign-in, SMS alerts. Phones are stored unverified until then (`users.phone_verified_at` stays null); when SMS ships, existing users are asked to verify. A phone is unique only once verified (partial index), so unverified numbers can repeat.
-- **Refresh token cleanup:** expired rows in `refresh_tokens` are removed by the daily cleanup job (§7, Phase 2).
+- **Refresh token cleanup:** done, daily cleanup job (§7).
+- **Paystack webhook URL:** set `https://<api host>/api/v1/payments/paystack/webhook` in the Paystack dashboard once deployed (localhost can't receive it; the return page's verify call covers local testing).
+- **R2 CORS:** each web origin (localhost:3000 now, the production domain later) needs a CORS rule on its bucket allowing `PUT` with `content-type`, or browser photo uploads fail.
+- **Receipt font:** receipts print `NGN` because the built-in PDF fonts lack ₦; embed a font with the sign if wanted.
 - **OWASP dependency check (§19):** needs a free NVD API key stored as a GitHub Actions secret; without one the scan is too slow and gets rate-limited. Dependabot is already on.

@@ -48,6 +48,8 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Reconciliation](#reconciliation)
 - [Events fan out to notifications](#events-fan-out-to-notifications)
 - [Breaking a module cycle](#breaking-a-module-cycle)
+- [Server-rendered first page, client after](#server-rendered-first-page-client-after)
+- [Spring picks beans by their real class](#spring-picks-beans-by-their-real-class)
 
 ---
 
@@ -282,3 +284,16 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** Adding receipts made notifications read orders, orders read catalog, catalog read vendor, vendor read identity, and identity called notifications to send codes: a cycle. The fix was to move the small `Notifier` interface into `shared.notify`. Identity now depends on an interface in the shared kernel; notifications implements it. Same trick as the `Cleanup` interface for the nightly job.
 - **Keywords to research:** `dependency inversion principle`, `acyclic dependencies principle`, `Spring Modulith verify()`, `ArchUnit`, `shared kernel`
 - **Interview angle:** "When a cycle appears I look for the one call that points the wrong way and invert it with an interface owned by the lower layer."
+
+### Server-rendered first page, client after
+- **What it is:** the server sends a page that already contains the content (good for slow phones, link previews and search engines), and the browser takes over from there for anything interactive or signed-in.
+- **How Kova uses it:** the home page's *Just listed* grid and `/listings/[id]` are fetched on the server (`lib/server/public-api.ts`) inside `<Suspense>`, so the hero shows instantly and the grid streams in. That first page is handed to a client component as TanStack Query `initialData`; *Show more* then fetches the next cursor page from the browser. Signed-in pages (orders, seller, admin) are client components, because the access token lives only in browser memory (ADR 0004).
+- **Keywords to research:** `SSR vs CSR`, `React Server Components`, `Suspense streaming`, `Next.js Cache Components`, `TanStack Query initialData`, `useInfiniteQuery`, `cursor pagination`
+- **Interview angle:** "Public pages render on the server for speed and SEO; private pages render in the browser where the token is. The same API serves both."
+
+### Spring picks beans by their real class
+- **What it is:** when Spring injects an interface, it looks at every bean's *actual* class, not the return type written on the `@Bean` method. One object that implements two interfaces counts for both.
+- **How Kova uses it:** `PaystackClient` implements `PaymentGateway` and `PayoutGateway`. Locally, payments are real Paystack but payouts are simulated, and the app refused to start: two payout gateways. The tests never caught it because they simulate both; the smoke test did. Fix: each `@Bean` wraps the client in a small class that implements only its own interface (`PaymentsConfig`), and `PaymentsConfigTest` starts the config with every provider mix.
+- **Keywords to research:** `Spring bean resolution by type`, `NoUniqueBeanDefinitionException`, `@Primary vs @Qualifier`, `ApplicationContextRunner`, `adapter / decorator pattern`, `interface segregation`
+- **Interview angle:** "Tests passed but the real configuration didn't start; I added a test that boots each provider combination, because config bugs hide where tests use different settings from production."
+

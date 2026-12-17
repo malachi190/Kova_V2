@@ -1,15 +1,19 @@
 "use client";
 
-import { LogIn, LogOut, Store, UserRound } from "lucide-react";
+import { LayoutDashboard, LogIn, LogOut, Package, ShieldCheck, Store, UserRound } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { Logo } from "@/components/brand/logo";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { NotificationBell } from "@/components/notification-bell";
+import { useMe } from "@/lib/api/queries";
 import { useAuth } from "@/lib/auth/auth-provider";
 
 export function SiteHeader() {
   const { session, signOut } = useAuth();
   const router = useRouter();
+  const me = useMe();
+  const roles = me.data?.roles ?? [];
   return (
     <header className="sticky top-0 z-40 border-b border-black/5 bg-background/85 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-6xl items-center justify-between gap-3 px-4 sm:px-6">
@@ -19,9 +23,26 @@ export function SiteHeader() {
         <nav className="flex items-center gap-1 sm:gap-2">
           {session === undefined ? null : session ? (
             <>
-              <Link href="/account" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+              {roles.includes("ADMIN") ? (
+                <Link href="/admin" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                  <ShieldCheck data-icon="inline-start" />
+                  <span className="max-md:sr-only">Admin</span>
+                </Link>
+              ) : null}
+              {roles.includes("VENDOR") ? (
+                <Link href="/seller" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                  <LayoutDashboard data-icon="inline-start" />
+                  <span className="max-md:sr-only">Seller</span>
+                </Link>
+              ) : null}
+              <Link href="/orders" className={buttonVariants({ variant: "ghost", size: "sm" })}>
+                <Package data-icon="inline-start" />
+                <span className="max-md:sr-only">Orders</span>
+              </Link>
+              <NotificationBell />
+              <Link href="/account" className={buttonVariants({ variant: "ghost", size: "sm" })} aria-label="Account">
                 <UserRound data-icon="inline-start" />
-                Account
+                <span className="max-md:sr-only">Account</span>
               </Link>
               <Button
                 variant="outline"
@@ -32,7 +53,7 @@ export function SiteHeader() {
                 }}
               >
                 <LogOut data-icon="inline-start" />
-                <span className="max-sm:sr-only">Sign out</span>
+                <span className="max-lg:sr-only">Sign out</span>
               </Button>
             </>
           ) : (

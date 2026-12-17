@@ -7,6 +7,7 @@ import { useState } from "react";
 import { ErrorAlert, Field, FormHeading, PasswordField, SubmitButton, formValues } from "@/components/form";
 import { describe, sessionCall } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-provider";
+import { nextPath } from "@/lib/next-path";
 
 export default function VendorLoginPage() {
   const router = useRouter();
@@ -23,7 +24,7 @@ export default function VendorLoginPage() {
     setBusy(false);
     if (!result.ok) return setError(describe(result.problem));
     signIn(result.session);
-    router.push("/vendor/onboarding");
+    router.push(nextPath("/seller"));
   }
 
   return (

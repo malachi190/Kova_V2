@@ -1,7 +1,12 @@
-import { ArrowRight, BadgeCheck, Banknote, ShoppingBag, Store } from "lucide-react";
+import { ArrowRight, BadgeCheck, Banknote, ShieldCheck, ShoppingBag, Store, WifiOff } from "lucide-react";
 import Link from "next/link";
+import { Suspense } from "react";
 import { EscrowScene } from "@/components/brand/escrow-scene";
+import { Empty } from "@/components/market/bits";
+import { ListingFeed } from "@/components/market/listing-feed";
+import { ListingGridSkeleton } from "@/components/market/listing-card";
 import { buttonVariants } from "@/components/ui/button";
+import { latestListings } from "@/lib/server/public-api";
 
 const steps = [
   { title: "Find it on Kova", body: "Browse listings from sellers who verified their identity before they could sell." },
@@ -20,7 +25,7 @@ export default function Home() {
     <>
       <section className="relative overflow-hidden bg-forest text-white">
         <div aria-hidden className="pointer-events-none absolute -top-40 -left-40 size-[28rem] rounded-full bg-leaf/50 blur-3xl" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pt-14 pb-20 sm:px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:py-24">
+        <div className="relative mx-auto grid max-w-6xl items-center gap-10 px-4 pt-10 pb-14 sm:px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:py-16">
           <div className="grid gap-6">
             <h1 className="animate-rise text-[44px] font-bold sm:text-[60px]">Shop from verified sellers.</h1>
             <p className="max-w-xl animate-rise text-lg text-white/80 [animation-delay:120ms]">
@@ -29,7 +34,7 @@ export default function Home() {
               you confirm delivery.
             </p>
             <div className="flex animate-rise flex-wrap gap-3 [animation-delay:240ms]">
-              <Link href="/login" className={buttonVariants({ variant: "sun", size: "lg", className: "max-sm:w-full" })}>
+              <Link href="#latest" className={buttonVariants({ variant: "sun", size: "lg", className: "max-sm:w-full" })}>
                 <ShoppingBag data-icon="inline-start" className="size-5" />
                 Start shopping
               </Link>
@@ -42,11 +47,27 @@ export default function Home() {
               </Link>
             </div>
           </div>
-          <EscrowScene className="pb-6" />
+          <EscrowScene className="pb-6 max-lg:hidden" />
         </div>
       </section>
 
-      <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
+
+      <section id="latest" className="mx-auto max-w-6xl scroll-mt-20 px-4 py-14 sm:px-6">
+        <div className="mb-8 flex flex-wrap items-end justify-between gap-3">
+          <div className="grid gap-1.5">
+            <h2 className="text-[28px] font-bold sm:text-[36px]">Just listed</h2>
+            <p className="flex items-center gap-1.5 text-muted-foreground">
+              <ShieldCheck className="size-4 text-leaf" aria-hidden />
+              Every seller verified their identity. Every payment is held until delivery.
+            </p>
+          </div>
+        </div>
+        <Suspense fallback={<ListingGridSkeleton />}>
+          <Latest />
+        </Suspense>
+      </section>
+
+      <section className="mx-auto max-w-6xl px-4 pt-6 pb-20 sm:px-6">
         <h2 className="max-w-xl text-[32px] font-bold sm:text-[40px]">How it works</h2>
         <ol className="mt-10 grid gap-4 md:grid-cols-3">
           {steps.map((s, i) => (
@@ -88,4 +109,16 @@ export default function Home() {
       </section>
     </>
   );
+}
+
+async function Latest() {
+  const first = await latestListings();
+  if (!first) {
+    return (
+      <Empty icon={WifiOff} title="Listings didn't load">
+        We couldn&apos;t reach Kova just now. Refresh the page in a moment.
+      </Empty>
+    );
+  }
+  return <ListingFeed first={first} />;
 }
