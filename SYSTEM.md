@@ -73,7 +73,7 @@ Buyer places order → pays via Paystack → money held in escrow (ledger)
 | Payments | **Paystack** |
 | KYC | `KycProvider` interface: **EaseID, Dojah, Prembly** (trial all three) |
 | Email / SMS | **Resend or Brevo** (`EmailSender`) / SMS **later** (Termii, see §24) |
-| Object storage | **Cloudflare R2** (prod). Local S3 stand-in: **to be chosen**; MinIO images are discontinued (§24) |
+| Object storage | **Cloudflare R2** (S3 API), used locally too (owner's `kova` bucket; keys in `backend/.env`). Listing photos only |
 | PDF | **OpenPDF** from HTML templates |
 | Templates | **Thymeleaf** (emails and PDFs only) |
 | API docs | **springdoc-openapi**, whose spec generates frontend TypeScript types |
@@ -532,7 +532,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - **Email:** `EmailSender` (Resend or Brevo) with Thymeleaf templates. **Mailpit** locally.
 - **SMS (later, owner decision 2026-12-16):** `SmsSender` (Termii) for OTPs, phone verification and critical alerts. Until then everything goes by email.
 - **In-app:** `notifications` table + unread count (bell icon).
-- **PDF receipt** after payment: OpenPDF from an HTML template → R2 → link in the email.
+- **PDF receipt** after payment: the email has a "Download receipt" button; the PDF is generated from the order when it is clicked (OpenPDF from an HTML template). **Not stored** (owner decision 2026-12-17).
 
 **Implemented (Phase 1):** `Notifier` (module API) for codes sent during the request (ADR 0005); `SmtpEmailSender`; worker consumer `notifications.vendor-kyc` emails KYC results (`kyc-verified` / `kyc-rejected`, with a link back to `/vendor/onboarding`).
 
@@ -732,23 +732,24 @@ Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0
 - Next.js skeleton: BFF auth, login/signup, vendor onboarding screens, OpenAPI type generation
 
 ### Phase 2: Escrow engine
-- Minimal listings (title, price, stock, delivery window) + stock reservation
-- Buy now → order → Paystack checkout → webhook + verify → `PAID`
+Owner decisions (2026-12-17): Paystack **test mode** (real API, keys in env); listing **photos moved here from Phase 3** (Cloudflare R2); disputes and admin screens stay in this phase (needed to test withdrawals and refunds); no SMS; PDF receipts generated on demand.
+- Listings (title, description, price, stock, delivery window, up to 6 photos on R2) + stock reservation
+- Home page = newest listings grid (search joins it in Phase 3); listing page; sellers browse and buy like buyers
+- Buy now → delivery address → order → Paystack checkout → webhook + verify → `PAID`
 - Ledger (accounts, journal, trigger, balances) + FeeCalculator + new vendor limits
 - Ship / confirm / auto-release, ship deadline + grace + refunds
-- Wallet + withdrawals (OTP, min, admin approval > ₦500k) + transfer webhooks
-- Notifications (email, SMS, in-app) + PDF receipts
+- Wallet + withdrawals (email OTP, min, admin approval > ₦500k) + transfer webhooks
+- Disputes + admin resolution
+- Notifications (email + in-app) + PDF receipts (generated when the email's button is clicked; not stored)
 - All scheduled jobs + reconciliation + invariants
-- Frontend: listing page, checkout, buyer orders, vendor orders + wallet
+- Frontend: listing page, checkout, buyer orders, seller dashboard (overview, listings, orders, wallet, settings), admin disputes/withdrawals
 
 
 ### Phase 3: Marketplace
-- Categories, full listings, R2 images + thumbnails, moderation
-- Search (full-text + trigram, filters, cursor pagination)
-- Storefronts, buyer profiles, cart with multi-vendor checkout
+- Categories, thumbnails, moderation
+- Search (full-text + trigram, filters, cursor pagination), on the home page alongside the newest listings
+- Storefronts, buyer profiles (saved addresses), cart with multi-vendor checkout
 - SSR public pages, PWA
-- Disputes + admin resolution
-- Frontend: admin disputes/withdrawals
 
 ### Phase 4: Trust
 - Reviews, trust score, verified badge, reports
@@ -764,7 +765,7 @@ Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0
 - Whether **stamp duty also applies to incoming payments** of ₦10,000 or more (affects the margin).
 - Which KYC provider (EaseID / Dojah / Prembly) to keep after the trials.
 - **Email (2026-12-16):** sending provider Resend or Brevo (both are send-only; neither hosts mailboxes). Official mailboxes (hello@, support@) need a separate host, e.g. Zoho Mail. Kova only needs SMTP: set `KOVA_SMTP_*` + `KOVA_MAIL_FROM`; login + STARTTLS are on by default (`KOVA_SMTP_AUTH`, `KOVA_SMTP_STARTTLS`), off in the `local`/`test` profiles for Mailpit. Needs SPF + DKIM on the domain.
-- **Local object storage:** MinIO images are no longer published. Pick an S3-compatible replacement for `compose.dev.yml` (RustFS or SeaweedFS both pull fine) before Phase 2 receipts/evidence uploads.
+- **Object storage:** R2 is used directly in development (owner decision 2026-12-17), so no local S3 stand-in is needed. Before launch use a **separate production bucket** and keys.
 - **Real providers** (ADR 0006): pick and wire the KYC provider (`kova.kyc.provider`), Paystack for bank list / account resolve / transfer recipients (`kova.banking.provider`, with the Phase 2 Paystack client). Simulators must be off in prod.
 - **Client IP behind the BFF:** with Next.js (Vercel) in front, Spring sees the Vercel server's IP, so per-IP rate limits would lump users together. Before launch: forward the real client IP from the BFF and trust it only from known proxies (Caddy `trusted_proxies`).
 - **Changing a payout account:** blocked for now; needs OTP + admin review (with withdrawals, Phase 2).
