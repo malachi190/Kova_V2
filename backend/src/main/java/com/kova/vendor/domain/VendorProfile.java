@@ -188,4 +188,16 @@ public class VendorProfile {
     public @Nullable String recipientCode() { return recipientCode; }
     public @Nullable Instant bankVerifiedAt() { return bankVerifiedAt; }
     public VendorTier tier() { return tier; }
+    public int completedOrders() { return completedOrders; }
+
+    /** Tier NEW ends after this many completed orders (SYSTEM.md §11.2). */
+    public static final int NEW_TIER_ORDERS = 5;
+
+    public void orderCompleted(Instant now) {
+        completedOrders++;
+        if (tier == VendorTier.NEW && completedOrders >= NEW_TIER_ORDERS) {
+            tier = VendorTier.STANDARD;
+        }
+        updatedAt = now;
+    }
 }

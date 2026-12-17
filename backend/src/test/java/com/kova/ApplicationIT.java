@@ -45,8 +45,8 @@ class ApplicationIT extends IntegrationTest {
                         WHERE table_name IN ('outbox', 'processed_messages', 'event_publication', 'users',
                                              'user_roles', 'buyer_profiles', 'refresh_tokens', 'vendor_profiles',
                                              'audit_log', 'ledger_accounts', 'journal_entries', 'journal_lines',
-                                             'account_balances')
+                                             'account_balances', 'listings', 'listing_images')
                         """)
-                .query(Long.class).single()).isEqualTo(13);
+                .query(Long.class).single()).isEqualTo(15);
     }
 }

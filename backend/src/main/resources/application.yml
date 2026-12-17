@@ -109,6 +109,13 @@ kova:
     provider: ${KOVA_KYC_PROVIDER:simulated}      # simulated until a sandbox key exists (SYSTEM.md §24)
   banking:
     provider: ${KOVA_BANKING_PROVIDER:simulated}  # simulated until Paystack keys exist (Phase 2)
+  storage:                                        # listing photos (SYSTEM.md §15)
+    provider: ${KOVA_STORAGE_PROVIDER:simulated}  # r2 when KOVA_R2_* are set (backend/.env locally)
+    endpoint: ${KOVA_R2_ENDPOINT:}
+    bucket: ${KOVA_R2_BUCKET:}
+    access-key-id: ${KOVA_R2_ACCESS_KEY_ID:}
+    secret-access-key: ${KOVA_R2_SECRET_ACCESS_KEY:}
+    public-url: ${KOVA_R2_PUBLIC_URL:}
   messaging:
     exchange: kova.events
     retry-delays: 10s, 1m, 5m

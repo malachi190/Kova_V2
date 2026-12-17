@@ -3,7 +3,10 @@ package com.kova;
 import com.kova.shared.messaging.ProbeConsumerConfig;
 import com.kova.support.Api;
 import com.kova.support.MailpitClient;
+import java.time.Duration;
+import java.util.Map;
 import java.util.UUID;
+import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
@@ -38,6 +41,55 @@ public abstract class IntegrationTest {
     /** A fresh address per test, so tests never see each other's codes. */
     protected static String uniqueEmail() {
         return "u" + UUID.randomUUID().toString().substring(0, 12) + "@test.kova.local";
+    }
+
+    public record Buyer(String email, String token) {
+    }
+
+    public record Seller(String email, String token, String vendorId) {
+    }
+
+    /** A signed-in buyer (passwordless). */
+    protected Buyer buyer() {
+        String email = uniqueEmail();
+        api.post("/api/v1/auth/buyer/code", Map.of("email", email));
+        String token = api.post("/api/v1/auth/buyer/verify",
+                Map.of("email", email, "code", mailpit.latestEmailCode(email))).text("accessToken");
+        return new Buyer(email, token);
+    }
+
+    /** A seller who can publish and get paid: store, verified BVN (simulator), verified payout account. */
+    protected Seller seller() {
+        String email = uniqueEmail();
+        api.post("/api/v1/auth/vendor/signup", Map.of("email", email, "phone", uniquePhone(), "password", "correct horse battery"));
+        String token = api.post("/api/v1/auth/vendor/signup/verify",
+                Map.of("email", email, "code", mailpit.latestEmailCode(email))).text("accessToken");
+        api.post("/api/v1/vendor/profile", Map.of("storeName", "Store " + UUID.randomUUID().toString().substring(0, 8),
+                "firstName", "Ada", "lastName", "Obi"), token);
+        api.post("/api/v1/vendor/kyc", Map.of("bvn", "22212345671", "dateOfBirth", "1990-05-17"), token);
+        Awaitility.await().atMost(Duration.ofSeconds(10)).until(() -> api.get("/api/v1/vendor/profile", token)
+                .body().get("kyc").get("status").asString().equals("VERIFIED"));
+        String vendorId = api.post("/api/v1/vendor/bank-account", Map.of("bankCode", "058", "accountNumber", "0123456781"), token)
+                .text("id");
+        return new Seller(email, token, vendorId);
+    }
+
+    protected static Map<String, Object> listingBody(long priceNaira, int stock) {
+        return Map.of("title", "Vintage bomber jacket", "description", "Barely worn. Size M.", "priceKobo", priceNaira * 100,
+                "stock", stock, "deliveryDays", 3, "condition", "LIKE_NEW", "city", "Ikeja", "state", "Lagos");
+    }
+
+    /** A live listing with one photo; returns its id. */
+    protected String liveListing(Seller seller, long priceNaira, int stock) {
+        String id = api.post("/api/v1/vendor/listings", listingBody(priceNaira, stock), seller.token()).text("id");
+        String key = api.post("/api/v1/vendor/listings/" + id + "/photos/uploads",
+                Map.of("contentType", "image/jpeg", "size", 120_000), seller.token()).text("key");
+        api.post("/api/v1/vendor/listings/" + id + "/photos", Map.of("key", key), seller.token());
+        Api.Response live = api.post("/api/v1/vendor/listings/" + id + "/publish", null, seller.token());
+        if (live.status() != 200) {
+            throw new IllegalStateException("Could not publish: " + live.body());
+        }
+        return id;
     }
 
     /** A fresh valid Nigerian mobile number (+23480 + 8 random digits). */
