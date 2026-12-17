@@ -22,5 +22,17 @@ public interface Ledger {
     /** Newest first: every change to the vendor's Pending, Available and Processing balances. */
     java.util.List<Movement> statement(java.util.UUID vendorId, int limit);
 
+    /** Sum of the balances of every account of this type (e.g. all vendors' pending money). */
+    Money total(AccountType type);
+
+    /** Total debited in entries of this type posted in [from, to): for BUYER_PAID, what buyers were charged. */
+    Money debited(EntryType type, java.time.Instant from, java.time.Instant to);
+
+    /**
+     * Self-checks for the nightly reconciliation: all debits equal all credits, and each stored balance
+     * equals what its journal lines add up to. Empty = healthy.
+     */
+    java.util.List<String> invariantProblems();
+
     enum Result { POSTED, DUPLICATE }
 }

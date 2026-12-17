@@ -381,6 +381,12 @@ public class OrderService implements Orders {
 
     @Override
     @Transactional(readOnly = true)
+    public Money escrowTotal() {
+        return Money.ofKobo(orders.escrowTotal());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Optional<OrderSummary> find(UUID orderId) {
         return orders.findById(orderId).map(OrderService::summary);
     }

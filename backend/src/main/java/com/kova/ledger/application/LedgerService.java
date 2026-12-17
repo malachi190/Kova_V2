@@ -113,6 +113,55 @@ class LedgerService implements Ledger {
 
     @Override
     @Transactional(readOnly = true)
+    public Money total(com.kova.ledger.api.AccountType type) {
+        return Money.ofKobo(jdbc.sql("""
+                        SELECT coalesce(sum(b.balance), 0) FROM account_balances b
+                        JOIN ledger_accounts a ON a.id = b.account_id WHERE a.type = :type
+                        """).param("type", type.name()).query(Long.class).single());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Money debited(com.kova.ledger.api.EntryType type, Instant from, Instant to) {
+        return Money.ofKobo(jdbc.sql("""
+                        SELECT coalesce(sum(l.debit), 0) FROM journal_lines l
+                        JOIN journal_entries e ON e.id = l.entry_id
+                        WHERE e.type = :type AND e.created_at >= :from AND e.created_at < :to
+                        """)
+                .param("type", type.name()).param("from", Timestamp.from(from)).param("to", Timestamp.from(to))
+                .query(Long.class).single());
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public java.util.List<String> invariantProblems() {
+        java.util.List<String> problems = new java.util.ArrayList<>();
+        var sums = jdbc.sql("SELECT coalesce(sum(debit), 0), coalesce(sum(credit), 0) FROM journal_lines")
+                .query((rs, i) -> new long[] {rs.getLong(1), rs.getLong(2)}).single();
+        if (sums[0] != sums[1]) {
+            problems.add("Trial balance off: debits " + sums[0] + " vs credits " + sums[1] + " kobo");
+        }
+        // Each stored balance must equal its lines, signed by the account's normal side.
+        jdbc.sql("""
+                        SELECT a.type, a.owner_id, b.balance,
+                               coalesce(sum(CASE WHEN a.type IN ('PAYSTACK_CLEARING', 'PROVIDER_FEE_EXPENSE')
+                                                 THEN l.debit - l.credit ELSE l.credit - l.debit END), 0) AS computed
+                        FROM ledger_accounts a
+                        LEFT JOIN account_balances b ON b.account_id = a.id
+                        LEFT JOIN journal_lines l ON l.account_id = a.id
+                        GROUP BY a.id, a.type, a.owner_id, b.balance
+                        HAVING coalesce(b.balance, 0) <> coalesce(sum(CASE WHEN a.type IN ('PAYSTACK_CLEARING', 'PROVIDER_FEE_EXPENSE')
+                                                 THEN l.debit - l.credit ELSE l.credit - l.debit END), 0)
+                        """)
+                .query((rs, i) -> "Balance drift on " + rs.getString(1)
+                        + (rs.getObject(2) == null ? "" : " (vendor " + rs.getObject(2) + ")")
+                        + ": stored " + rs.getLong(3) + " vs lines " + rs.getLong(4) + " kobo")
+                .list().forEach(problems::add);
+        return problems;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
     public Money balance(Account account) {
         return Money.ofKobo(jdbc.sql("""
                         SELECT b.balance FROM account_balances b

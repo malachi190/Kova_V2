@@ -37,6 +37,18 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Liveness, readiness and startup dependency checks](#liveness-readiness-and-startup-dependency-checks)
 - [Design tokens, fonts and route groups](#design-tokens-fonts-and-route-groups)
 
+**Phase 2 · Escrow engine**
+- [Double-entry ledger](#double-entry-ledger)
+- [Idempotency keys](#idempotency-keys)
+- [State machines for orders](#state-machines-for-orders)
+- [Escrow and timers](#escrow-and-timers)
+- [Webhooks: verify, store, re-ask](#webhooks-verify-store-re-ask)
+- [Calling a payment provider safely](#calling-a-payment-provider-safely)
+- [Presigned uploads to object storage](#presigned-uploads-to-object-storage)
+- [Reconciliation](#reconciliation)
+- [Events fan out to notifications](#events-fan-out-to-notifications)
+- [Breaking a module cycle](#breaking-a-module-cycle)
+
 ---
 
 ## Phase 0 · Setup
@@ -207,3 +219,66 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **Keywords to research:** `design tokens`, `Tailwind v4 @theme`, `CSS custom properties`, `next/font`, `font-display swap`, `Next.js route groups`, `prefers-reduced-motion`, `WCAG contrast`
 - **Interview angle:** "The whole palette is six CSS variables; swapping the brand colour is a one-line change, and contrast was checked against WCAG AA."
 
+---
+
+## Phase 2 · Escrow engine
+
+### Double-entry ledger
+- **What it is:** every money movement is a *journal entry* of two or more lines, debits on one side and credits on the other, that must add up to the same total. Balances are never edited directly; they are the sum of the lines. Money can't appear or vanish, because every kobo taken from one account lands in another.
+- **How Kova uses it:** `com.kova.ledger`. Accounts like `PAYSTACK_CLEARING`, `VENDOR_PENDING` (escrow), `VENDOR_AVAILABLE`, `PLATFORM_FEE_REVENUE`. A payment of ₦26,125 becomes one entry: clearing + Paystack fee on the debit side, vendor pending + Kova fee + payout reserve on the credit side. `LedgerEntries` builds every entry type, so no caller picks sides by hand. Postgres double-checks: a deferred trigger refuses an unbalanced entry at COMMIT, and other triggers make the journal append-only. See SYSTEM.md §10.
+- **Keywords to research:** `double-entry bookkeeping`, `debit and credit normal balance`, `journal entry`, `trial balance`, `chart of accounts`, `append-only ledger`, `deferred constraint trigger`
+- **Interview angle:** "Wallet balances aren't a column someone updates; they're derived from an append-only journal where every entry balances, enforced in code and by a database trigger. A bug can't silently create money."
+
+### Idempotency keys
+- **What it is:** an *idempotent* operation gives the same result whether it runs once or five times. An idempotency key is a unique name for one intended action; the second attempt with the same key returns the first result instead of acting again.
+- **How Kova uses it:** Three places. Ledger entries carry `idempotency_key` (`buyer-paid:<order>`, `release:<order>`) with a UNIQUE constraint, so a redelivered message can't book a payment twice. Withdrawals take an `Idempotency-Key` header: a double-tap on "Withdraw" returns the same withdrawal. Paystack calls use our reference (order ref, withdrawal id), so a retried transfer is recognised as a duplicate by Paystack.
+- **Keywords to research:** `idempotency key`, `Idempotency-Key header (Stripe)`, `at-least-once delivery`, `exactly-once effect`, `INSERT … ON CONFLICT DO NOTHING`, `retry safety`
+- **Interview angle:** "The network can always fail after the work is done but before the answer arrives, so every money action has a key; retrying is safe by design rather than by luck."
+
+### State machines for orders
+- **What it is:** a *state machine* lists the states a thing can be in and the only moves allowed between them. Anything else is refused, which turns a whole class of bugs ("shipped an order that was refunded") into a clear error.
+- **How Kova uses it:** `orders.domain.OrderStatus` holds an `ALLOWED` map (PAID → SHIPPED, SHIP_OVERDUE, REFUNDING; SHIPPED → COMPLETED, DISPUTED …). `Order.moveTo` checks it. Every move happens in one transaction with the order row locked (`SELECT … FOR UPDATE`): change state, write `order_events` history, write the outbox event, post the ledger entry. No library, just an enum and a map.
+- **Keywords to research:** `finite state machine`, `state transition table`, `pessimistic locking`, `SELECT FOR UPDATE`, `optimistic locking @Version`, `event history / audit trail`
+- **Interview angle:** "The order's lifecycle is a table, not scattered if-statements; an illegal move fails loudly, and each move is atomic with its money and its event."
+
+### Escrow and timers
+- **What it is:** *escrow* means a neutral party holds the money until both sides have done their part. Timers make sure nothing waits forever: a seller who never ships, or a buyer who never confirms.
+- **How Kova uses it:** Paid money sits in `VENDOR_PENDING`. The seller has the delivery window (from payment) to ship, plus 24 h grace, or the buyer is refunded automatically. After shipping the buyer has 48 h to confirm or open a dispute; then the money is released anyway. Deadlines are columns on the order (`ship_by`, `grace_until`, `auto_release_at`), and `OrderSweeper` jobs act on due rows every minute.
+- **Keywords to research:** `escrow`, `deadline columns vs delayed messages`, `sweeper / reaper job`, `scheduled tasks`, `ShedLock`, `cron time zones`
+- **Interview angle:** "Every state that waits on a person has a deadline stored on the row; a minute-by-minute sweeper moves stuck orders on, so money is never stuck."
+
+### Webhooks: verify, store, re-ask
+- **What it is:** a *webhook* is the payment provider calling you when something happens. It can arrive twice, late, out of order, or be forged, so you check the signature, store it, answer fast, and do the real work later.
+- **How Kova uses it:** `PaystackWebhookController` checks `x-paystack-signature` (HMAC-SHA512 of the raw body with the secret key), saves the event in `payment_webhook_events` with a dedup key, writes an outbox event and returns 200. A worker then **asks Paystack directly** (Verify Transaction, transfer status) and acts on that answer, not on the webhook body. The buyer's return page calls the same verify, so an order is paid even if the webhook never arrives (e.g. on localhost).
+- **Keywords to research:** `webhook signature HMAC`, `constant-time comparison`, `replay`, `at-least-once webhooks`, `inbox pattern`, `verify transaction API`, `never trust the redirect`
+- **Interview angle:** "A webhook is a hint, not a fact. We authenticate it, record it, then confirm with the provider before money moves."
+
+### Calling a payment provider safely
+- **What it is:** external calls can hang, fail, or succeed without telling you. Safe clients set timeouts, never hold a database transaction open while waiting, and only retry calls that are safe to repeat.
+- **How Kova uses it:** `PaystackClient` uses connect/read timeouts (5 s / 20 s). Orders and withdrawals are saved first (one transaction), Paystack is called **after** commit, then the result is saved in a second transaction. Unknown outcomes (timeout) are resolved by the stuck-refund / stuck-withdrawal jobs, which ask for the status. A refund first checks whether one already exists. A down provider turns into 503 `PAYMENT_PROVIDER_UNAVAILABLE`.
+- **Keywords to research:** `timeouts connect vs read`, `don't call remote services inside a DB transaction`, `unknown outcome`, `retry only idempotent calls`, `circuit breaker`, `HTTP 503`
+- **Interview angle:** "I never hold a row lock while waiting on Paystack, and every call that might be retried is either read-only or keyed so a repeat is harmless."
+
+### Presigned uploads to object storage
+- **What it is:** a *presigned URL* is a short-lived link the server signs that lets the browser upload one file directly to storage (S3/R2) without the file passing through your API or the browser ever seeing your keys.
+- **How Kova uses it:** `POST /vendor/listings/{id}/photos/uploads` returns a 10-minute `PUT` URL for a key under `listings/<id>/`. The browser uploads straight to Cloudflare R2. Then the app tells the API the key; the server `HEAD`s the object to check it exists, its type (jpeg/png/webp) and size (≤ 5 MB) before attaching it. R2 speaks the S3 API, so it's the AWS SDK with a different endpoint. Dispute photos work the same way.
+- **Keywords to research:** `presigned URL`, `S3 API`, `Cloudflare R2`, `CORS for direct uploads`, `HEAD object`, `content-type validation`, `object key design`
+- **Interview angle:** "Big files skip the API entirely; the server only signs a narrow permission and validates the result afterwards."
+
+### Reconciliation
+- **What it is:** checking your own records against an independent source (and against themselves) on a schedule, so mistakes are found by you, the same day, instead of by an angry user months later.
+- **How Kova uses it:** `admin.application.Reconciliation` runs at 02:00 Lagos: debits = credits; each stored balance equals its journal lines; total escrow in the ledger = price of all orders still holding money; what Paystack says it collected yesterday = what we booked. Results go to `reconciliation_runs` and any problem is logged as `ALERT`, which the log-based alert picks up.
+- **Keywords to research:** `reconciliation`, `ledger invariants`, `settlement report`, `three-way match`, `drift detection`, `alerting on logs`
+- **Interview angle:** "Correct code is the first line of defence; a nightly reconciliation that compares against Paystack is the second, and it's cheap."
+
+### Events fan out to notifications
+- **What it is:** one event can have many listeners. Each listener gets its own queue, so a slow or broken one never holds back the others.
+- **How Kova uses it:** Order, wallet and dispute events (from the outbox) feed two consumers: `notifications.in-app` writes the bell rows, `notifications.email` sends emails. `ActivityMessages` decides who hears what, in one place. Emails use one React Email template (`notice`) exported to Thymeleaf with loops (`th:each`) and conditions (`th:if`). PDF receipts are made only when someone clicks (Thymeleaf XHTML → Flying Saucer → PDF), so nothing is stored.
+- **Keywords to research:** `pub/sub fan-out`, `one queue per consumer`, `topic exchange routing keys`, `notification preferences`, `HTML to PDF`, `Flying Saucer / OpenPDF`
+- **Interview angle:** "The order code just emits `order.paid`; it doesn't know emails or the bell exist. Adding SMS later is a third consumer, not a change to orders."
+
+### Breaking a module cycle
+- **What it is:** a *dependency cycle* is A → B → … → A between modules. It means none of them can be understood or changed alone. Spring Modulith's test fails the build when one appears.
+- **How Kova uses it:** Adding receipts made notifications read orders, orders read catalog, catalog read vendor, vendor read identity, and identity called notifications to send codes: a cycle. The fix was to move the small `Notifier` interface into `shared.notify`. Identity now depends on an interface in the shared kernel; notifications implements it. Same trick as the `Cleanup` interface for the nightly job.
+- **Keywords to research:** `dependency inversion principle`, `acyclic dependencies principle`, `Spring Modulith verify()`, `ArchUnit`, `shared kernel`
+- **Interview angle:** "When a cycle appears I look for the one call that points the wrong way and invert it with an interface owned by the lower layer."

@@ -20,6 +20,9 @@ public interface Orders {
     Optional<OrderSummary> find(UUID orderId);
 
     /** Buyer opens a dispute: SHIPPED → DISPUTED, only before auto-release. Pauses auto-release. */
+    /** Price of every order whose money is still held (paid, not yet released or refunded). */
+    Money escrowTotal();
+
     void openDispute(UUID orderId, UUID buyerUserId, String reason);
 
     /** Admin decision: full release to the seller, or price refund to the buyer (SYSTEM.md §13). */
