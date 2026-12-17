@@ -455,6 +455,13 @@ stateDiagram-v2
 - Implemented with **JdbcClient** (explicit SQL), not JPA.
 - **Invariants** (checked daily): Σ `VENDOR_PENDING` = Σ prices of orders in `PAID / SHIP_OVERDUE / SHIPPED / DISPUTED / REFUNDING`. No balance is ever negative.
 
+**Implemented (Phase 2), `com.kova.ledger`:** migration `V5__ledger.sql`; `ledger.api.Ledger` (`post`, `balance`) implemented by `LedgerService` on `JdbcClient`.
+- Each account type has a **normal side** (debit: `PAYSTACK_CLEARING`, `PROVIDER_FEE_EXPENSE`; credit: the rest). `account_balances.balance` is kept on that side with `CHECK (balance >= 0)`.
+- `post` runs in the caller's transaction (`MANDATORY`): insert entry (`ON CONFLICT (idempotency_key) DO NOTHING` → `DUPLICATE`), create accounts on first use, lock balances `FOR UPDATE` **in account-id order** (no deadlocks), refuse with `InsufficientBalanceException` if any would go negative, insert lines, update balances.
+- DB guards: deferred constraint trigger `journal_lines_balanced` (≥ 2 lines, debit = credit at COMMIT), append-only triggers on `journal_entries` / `journal_lines`, one-sided lines (`CHECK`).
+- `LedgerEntries` builds every §10.2 entry (idempotency keys `buyer-paid:<order>`, `release:<order>`, `refund:<order>`, `withdrawal-requested|succeeded|failed:<id>`), so callers never pick sides by hand.
+- `orders.domain.FeeCalculator` (§11.1): integer kobo, `ceilDiv` to whole naira, `VERSION = 1`. jqwik properties: whole naira, ≥ ₦200, never below the exact rate, monotonic.
+
 ### 10.4 Withdrawals
 `Available → Withdrawal pending → Paystack transfer → success ✓ / failed → back to Available`
 - Minimum **₦1,000**. **OTP required.** Only to the **verified bank account**.
@@ -730,23 +737,25 @@ Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0
 - Ledger (accounts, journal, trigger, balances) + FeeCalculator + new vendor limits
 - Ship / confirm / auto-release, ship deadline + grace + refunds
 - Wallet + withdrawals (OTP, min, admin approval > ₦500k) + transfer webhooks
-- Disputes + admin resolution
 - Notifications (email, SMS, in-app) + PDF receipts
 - All scheduled jobs + reconciliation + invariants
-- Frontend: listing page, checkout, buyer orders, vendor orders + wallet, admin disputes/withdrawals
-- CD to VPS (systemd + Caddy), Grafana Cloud
+- Frontend: listing page, checkout, buyer orders, vendor orders + wallet
+
 
 ### Phase 3: Marketplace
 - Categories, full listings, R2 images + thumbnails, moderation
 - Search (full-text + trigram, filters, cursor pagination)
 - Storefronts, buyer profiles, cart with multi-vendor checkout
 - SSR public pages, PWA
+- Disputes + admin resolution
+- Frontend: admin disputes/withdrawals
 
 ### Phase 4: Trust
 - Reviews, trust score, verified badge, reports
 
 ### Phase 5: Chat
 - WebSocket/STOMP chat, off-app contact detection and flagging
+- CD to VPS (systemd + Caddy), Grafana Cloud
 
 ---
 
