@@ -46,8 +46,8 @@ class ApplicationIT extends IntegrationTest {
                                              'user_roles', 'buyer_profiles', 'refresh_tokens', 'vendor_profiles',
                                              'audit_log', 'ledger_accounts', 'journal_entries', 'journal_lines',
                                              'account_balances', 'listings', 'listing_images', 'orders', 'order_events',
-                                             'payment_webhook_events', 'shedlock', 'withdrawals')
+                                             'payment_webhook_events', 'shedlock', 'withdrawals', 'disputes', 'dispute_evidence')
                         """)
-                .query(Long.class).single()).isEqualTo(20);
+                .query(Long.class).single()).isEqualTo(22);
     }
 }
