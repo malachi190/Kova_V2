@@ -1,6 +1,7 @@
 package com.kova.catalog.api;
 
 import com.kova.catalog.application.ListingService;
+import com.kova.catalog.domain.Category;
 import com.kova.catalog.domain.ItemCondition;
 import com.kova.catalog.domain.Listing;
 import com.kova.catalog.domain.ListingStatus;
@@ -30,12 +31,13 @@ public final class ListingDtos {
             @Min(0) @Max(10_000) int stock,
             @Min(1) @Max(14) @Schema(description = "Days the seller has to ship after payment") int deliveryDays,
             @NotNull ItemCondition condition,
+            @Nullable @Schema(description = "Defaults to OTHER") Category category,
             @NotBlank @Size(max = 60) String city,
             @NotBlank @Size(max = 40) String state) {
 
         Listing.Details details() {
             return new Listing.Details(title, description, Money.ofKobo(priceKobo), stock, deliveryDays, condition,
-                    city, state);
+                    category == null ? Category.OTHER : category, city, state);
         }
     }
 
@@ -58,7 +60,7 @@ public final class ListingDtos {
 
     /** A card in the grid. */
     public record ListingCard(UUID id, String title, long priceKobo, ListingStatus status, ItemCondition condition,
-                              String city, String state, @Nullable String coverUrl, @Nullable Instant publishedAt) {
+                              Category category, String city, String state, @Nullable String coverUrl, @Nullable Instant publishedAt) {
     }
 
     public record ListingPage(List<ListingCard> items,
@@ -67,22 +69,28 @@ public final class ListingDtos {
 
     /** The full listing page (buyers) and the edit view (its seller). */
     public record ListingDetail(UUID id, UUID vendorId, StoreView store, String title, String description,
-                                long priceKobo, int stock, int deliveryDays, ItemCondition condition, String city,
+                                long priceKobo, int stock, int deliveryDays, ItemCondition condition, Category category, String city,
                                 String state, ListingStatus status, List<Photo> photos, @Nullable Instant publishedAt,
                                 Instant updatedAt) {
     }
 
     static ListingCard card(Listing l, ListingService service) {
-        return new ListingCard(l.id(), l.title(), l.price().kobo(), l.status(), l.condition(), l.city(), l.state(),
+        return new ListingCard(l.id(), l.title(), l.price().kobo(), l.status(), l.condition(), l.category(), l.city(), l.state(),
                 l.images().isEmpty() ? null : service.imageUrl(l.images().getFirst()), l.publishedAt());
     }
 
     static ListingDetail detail(Listing l, ListingService service) {
         VendorSummary v = service.vendor(l.vendorId()).orElseThrow();
         return new ListingDetail(l.id(), l.vendorId(), new StoreView(v.id(), v.storeName(), v.completedOrders()),
-                l.title(), l.description(), l.price().kobo(), l.stock(), l.deliveryDays(), l.condition(), l.city(),
+                l.title(), l.description(), l.price().kobo(), l.stock(), l.deliveryDays(), l.condition(), l.category(), l.city(),
                 l.state(), l.status(),
                 l.images().stream().map(i -> new Photo(i.id(), service.imageUrl(i))).toList(),
                 l.publishedAt(), l.updatedAt());
+    }
+
+    public record CategoryView(Category code, String label, long liveListings) {
+    }
+
+    public record SearchPage(List<ListingCard> items, long total, int page, boolean hasMore) {
     }
 }

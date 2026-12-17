@@ -16,7 +16,7 @@ export function ListingFeed({ first }: { first: Schemas["ListingPage"] }) {
     initialData: { pages: [first], pageParams: [null] },
     staleTime: 60_000,
     queryFn: async ({ pageParam }) => {
-      const { data, error } = await api.GET("/api/v1/listings", { params: { query: { limit: 24, cursor: pageParam ?? undefined } } });
+      const { data, error } = await api.GET("/api/v1/listings", { params: { query: { limit: 20, cursor: pageParam ?? undefined } } });
       if (error) throw error;
       return data;
     },
@@ -33,7 +33,7 @@ export function ListingFeed({ first }: { first: Schemas["ListingPage"] }) {
   }
   return (
     <div className="grid gap-8">
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
         {items.map((l) => (
           <ListingCard key={l.id} listing={l} />
         ))}

@@ -582,9 +582,9 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | Area | Decision |
 |---|---|
 | Listing | title, description, price, stock, category, condition, delivery window (days), state/city, ≤ 6 images. Status: `DRAFT / ACTIVE / PAUSED / SOLD_OUT / REMOVED` |
-| Categories | Admin-managed tree. **Launch with 1–2 categories** |
+| Categories | Admin-managed tree. A fixed list of 12 is in place since Phase 2 (owner wanted categories on the home page) |
 | Images | Presigned upload URLs to R2. Worker makes thumbnails. Max size and type checked |
-| Search | Postgres full-text (`tsvector`, GIN) + `pg_trgm` for typos. Filters: price, category, location. **Cursor pagination** |
+| Search | Postgres full-text (`tsvector`, GIN) + `pg_trgm` for typos. Filters: price, category, location. **Done early in Phase 2** (offset pages for search; the newest feed keeps its cursor) |
 | Storefront | Public vendor page: listings, completed order count, rating (Phase 4) |
 | Moderation | Report listing → admin review → remove. Banned-words list on create/update |
 | Cart | One payment → one order per vendor |
@@ -596,6 +596,12 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - Public (`/api/v1/listings`): newest first with a cursor (`publishedAt|id`, base64url), and one listing (drafts only to their owner). Everyone, sellers included, can browse and buy; you can't buy your own listing.
 - Stock: `catalog.api.Catalog.reserve/release` (atomic `UPDATE … WHERE stock >= :q`); a listing hits `SOLD_OUT` at 0 and goes back to `ACTIVE` when stock returns.
 - Storage: `shared.storage.ObjectStorage`, `r2` (AWS SDK S3 v2, path-style, region `auto`) or `simulated` (tests), by `kova.storage.provider`.
+
+**Search and categories (pulled forward from Phase 3, owner request 2026-12-17):** migration `V14__catalog_categories_search.sql`.
+- `catalog.domain.Category`: a **fixed list** of 12 (phones & tablets … other) with a DB `CHECK`. New listings pick one (the API defaults to `OTHER`). The admin-managed tree is still Phase 3.
+- `GET /api/v1/listings/search`: words, category, price range, condition, state; sort `RELEVANCE | NEWEST | PRICE_LOW | PRICE_HIGH`; 24 per page with `total` and `hasMore` (offset pages, at most 40). `ListingSearch` (JdbcClient) builds the WHERE from the given filters with bound parameters.
+- Words match by **full text** (`search_vector`, a generated `tsvector`: title weight A, description B; `websearch_to_tsquery`) **or** by **trigram word similarity** to the title (`pg_trgm`, `<%`, threshold 0.4 set per transaction) so missing letters still match ("jaket" → jacket). Swapped letters score lower and may be missed. Relevance = `ts_rank` + `word_similarity`; sold-out listings sort last.
+- `GET /api/v1/listings/categories`: every category with its count of listings for sale (home page tiles).
 
 ---
 
@@ -643,7 +649,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 
 | Area | Pages |
 |---|---|
-| Public | `/` hero + **Just listed** grid: first 24 rendered on the server (`lib/server/public-api.ts`, no cache, so new listings show at once), more with *Show more* (cursor, TanStack `useInfiniteQuery`). `/listings/[id]` server-rendered for sharing and SEO; a draft or paused listing falls back to a signed-in fetch so its seller can still open it. Buy box: quantity, live quote, *Buy now*; the seller sees *Manage listing* instead |
+| Public | **Marketplace home (owner request 2026-12-17: "an actual marketplace, listings should matter more")**: forest hero with a big search box, then the brand line and three trust chips; a card of 12 category tiles with live counts overlapping the hero; **Just listed** grid; a shelf for each of the 3 busiest categories. The explainer (how it works, selling) lives in the footer. Header: logo, search box (not on `/` and `/search`, which have their own), Orders, bell, Account, and *Sell* / *My store*. `/search?q=&category=&condition=&state=&minPriceKobo=&maxPriceKobo=&sort=&page=` server-rendered, category chips, filter row (sort, condition, state, price), pages. Listing page: breadcrumb and *More in <category>*. The first page of **Just listed** is 20 cards rendered on the server (`lib/server/public-api.ts`, no cache, so new listings show at once), more with *Show more* (cursor, TanStack `useInfiniteQuery`). `/listings/[id]` server-rendered for sharing and SEO; a draft or paused listing falls back to a signed-in fetch so its seller can still open it. Buy box: quantity, live quote, *Buy now*; the seller sees *Manage listing* instead |
 | Buying | `/checkout/[listingId]?qty=` delivery address (remembered on the device), then Paystack. Paystack returns to `/orders/[id]?checkout=done`, which calls `verify-payment` and polls until paid. `/orders`, `/orders/[id]` (timeline, cancel, *I got it*, *Report a problem* with photos, dispute outcome), `/orders/[id]/receipt` (PDF fetched with the session and shown from memory) |
 | Seller (`/seller`) | Overview (wallet, to ship, 30-day sales, setup reminder), Listings (filter by status, create, edit, photos straight to R2, cover, publish / pause / delete), Orders (by stage; ship with tracking note, cancel), Wallet (balances, withdraw: amount → emailed code → confirm with a fresh `Idempotency-Key`; withdrawals; statement), Disputes (respond with photos), Settings |
 | Admin (`/admin`) | Today (counts), Withdrawals (approve / decline), Disputes (both sides' notes and photos, past losses, refund or release with a reason), Payments (held payments, failed refunds), Reconciliation (runs + *check today so far*) |

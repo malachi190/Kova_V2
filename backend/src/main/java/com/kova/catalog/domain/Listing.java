@@ -41,6 +41,9 @@ public class Listing {
 
     @Enumerated(EnumType.STRING)
     private ItemCondition condition;
+
+    @Enumerated(EnumType.STRING)
+    private Category category;
     private String city;
     private String state;
 
@@ -73,7 +76,7 @@ public class Listing {
 
     /** Everything the seller edits. */
     public record Details(String title, String description, Money price, int stock, int deliveryDays,
-                          ItemCondition condition, String city, String state) {
+                          ItemCondition condition, Category category, String city, String state) {
     }
 
     public void edit(Details details, Instant now) {
@@ -93,6 +96,7 @@ public class Listing {
         this.stock = d.stock();
         this.deliveryDays = d.deliveryDays();
         this.condition = d.condition();
+        this.category = d.category();
         this.city = d.city().trim();
         this.state = d.state().trim();
         this.updatedAt = now;
@@ -185,6 +189,7 @@ public class Listing {
     public int stock() { return stock; }
     public int deliveryDays() { return deliveryDays; }
     public ItemCondition condition() { return condition; }
+    public Category category() { return category; }
     public String city() { return city; }
     public String state() { return state; }
     public ListingStatus status() { return status; }

@@ -3,7 +3,7 @@ import { KOVA_API_URL } from "@/lib/server/bff";
 import type { Schemas } from "@/lib/format";
 
 /**
- * Public reads for server-rendered pages (home feed, listing page): no session, fresh each request,
+ * Public reads for server-rendered pages (home, search, listing page): no session, fresh each request,
  * so a just-published listing or a price change shows at once. Returns null when the API is down or
  * the thing doesn't exist, and the page renders a fallback instead of crashing.
  */
@@ -16,6 +16,15 @@ async function get<T>(path: string): Promise<T | null> {
   }
 }
 
-export const latestListings = () => get<Schemas["ListingPage"]>("/api/v1/listings?limit=24");
+export const latestListings = () => get<Schemas["ListingPage"]>("/api/v1/listings?limit=20");
+export const categories = () => get<Schemas["CategoryView"][]>("/api/v1/listings/categories");
 export const listing = (id: string) =>
   /^[0-9a-f-]{36}$/i.test(id) ? get<Schemas["ListingDetail"]>(`/api/v1/listings/${id}`) : Promise.resolve(null);
+
+/** Search, with the page's query string passed through (only known keys). */
+export function search(params: Record<string, string | undefined>) {
+  const keys = ["q", "category", "minPriceKobo", "maxPriceKobo", "condition", "state", "sort", "page", "limit"];
+  const qs = new URLSearchParams();
+  for (const k of keys) if (params[k]) qs.set(k, params[k]!);
+  return get<Schemas["SearchPage"]>(`/api/v1/listings/search?${qs}`);
+}

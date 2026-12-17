@@ -19,6 +19,14 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.bind.annotation.RestController;
+import com.kova.catalog.api.ListingDtos.CategoryView;
+import com.kova.catalog.api.ListingDtos.ListingCard;
+import com.kova.catalog.api.ListingDtos.SearchPage;
+import com.kova.catalog.domain.Category;
+import com.kova.catalog.domain.ItemCondition;
+import com.kova.catalog.infrastructure.ListingSearch;
+import java.util.Arrays;
+import java.util.Map;
 
 /** Public: anyone can browse. Sellers browse and buy like everyone else. */
 @RestController
@@ -27,11 +35,14 @@ import org.springframework.web.bind.annotation.RestController;
 class ListingController {
 
     static final int MAX_PAGE = 48;
+    static final int MAX_SEARCH_PAGE = 40;
 
     private final ListingService listings;
+    private final ListingSearch search;
 
-    ListingController(ListingService listings) {
+    ListingController(ListingService listings, ListingSearch search) {
         this.listings = listings;
+        this.search = search;
     }
 
     @GetMapping
@@ -58,6 +69,35 @@ class ListingController {
                     .encodeToString((last.publishedAt() + "|" + last.id()).getBytes(StandardCharsets.UTF_8));
         }
         return new ListingPage(page.stream().map(l -> ListingDtos.card(l, listings)).toList(), next);
+    }
+
+    @GetMapping("/search")
+    @Operation(summary = "Search live listings: words (typos forgiven), category, price, condition, state. 24 per page.")
+    SearchPage search(@RequestParam(required = false) @Nullable String q,
+                      @RequestParam(required = false) @Nullable Category category,
+                      @RequestParam(required = false) @Nullable Long minPriceKobo,
+                      @RequestParam(required = false) @Nullable Long maxPriceKobo,
+                      @RequestParam(required = false) @Nullable ItemCondition condition,
+                      @RequestParam(required = false) @Nullable String state,
+                      @RequestParam(defaultValue = "RELEVANCE") ListingSearch.Sort sort,
+                      @RequestParam(defaultValue = "0") int page,
+                      @RequestParam(defaultValue = "24") int limit) {
+        if (q != null && q.length() > 100) {
+            throw KovaException.badRequest("QUERY_TOO_LONG", "Keep the search under 100 characters.");
+        }
+        int size = Math.clamp(limit, 1, MAX_PAGE);
+        int p = Math.clamp(page, 0, MAX_SEARCH_PAGE);
+        ListingSearch.Result result = search.search(new ListingSearch.Query(q, category, minPriceKobo, maxPriceKobo,
+                condition, state, sort, p, size));
+        List<ListingCard> items = listings.byIdsInOrder(result.ids()).stream().map(l -> ListingDtos.card(l, listings)).toList();
+        return new SearchPage(items, result.total(), p, (long) (p + 1) * size < result.total() && p < MAX_SEARCH_PAGE);
+    }
+
+    @GetMapping("/categories")
+    @Operation(summary = "Every category with how many listings are for sale in it.")
+    List<CategoryView> categories() {
+        Map<Category, Long> counts = search.liveCounts();
+        return Arrays.stream(Category.values()).map(c -> new CategoryView(c, c.label(), counts.getOrDefault(c, 0L))).toList();
     }
 
     @GetMapping("/{id}")

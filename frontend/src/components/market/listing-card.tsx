@@ -29,7 +29,7 @@ export function ListingCard({ listing }: { listing: Schemas["ListingCard"] }) {
 
 export function ListingGridSkeleton({ count = 8 }: { count?: number }) {
   return (
-    <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
+    <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4 xl:grid-cols-5">
       {Array.from({ length: count }, (_, i) => (
         <div key={i} className="grid animate-pulse overflow-hidden rounded-3xl bg-card ring-1 ring-black/5">
           <div className="aspect-square bg-muted" />

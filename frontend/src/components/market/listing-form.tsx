@@ -6,6 +6,7 @@ import { ErrorAlert, Field, SubmitButton, formValues } from "@/components/form";
 import { Label } from "@/components/ui/label";
 import { Select, Textarea } from "@/components/ui/textarea";
 import { describe } from "@/lib/api/client";
+import { CATEGORIES } from "@/lib/categories";
 import { NIGERIAN_STATES, conditionLabel, type Schemas } from "@/lib/format";
 
 type Request = Schemas["ListingRequest"];
@@ -37,6 +38,7 @@ export function ListingForm({
       stock: Number(v.stock),
       deliveryDays: Number(v.deliveryDays),
       condition: v.condition as Request["condition"],
+      category: v.category as NonNullable<Request["category"]>,
       city: v.city,
       state: v.state,
     });
@@ -48,6 +50,21 @@ export function ListingForm({
   return (
     <form onSubmit={submit} className="grid gap-4">
       <Field id="title" label="Title" icon={Tag} required minLength={3} maxLength={80} defaultValue={initial?.title} placeholder="Vintage denim jacket, size M" />
+      <div className="grid gap-2">
+        <Label htmlFor="category" className="text-sm font-semibold">
+          Category
+        </Label>
+        <Select id="category" name="category" required defaultValue={initial?.category ?? ""}>
+          <option value="" disabled>
+            Choose a category
+          </option>
+          {CATEGORIES.map((c) => (
+            <option key={c.code} value={c.code}>
+              {c.label}
+            </option>
+          ))}
+        </Select>
+      </div>
       <div className="grid gap-2">
         <Label htmlFor="description" className="text-sm font-semibold">
           Description

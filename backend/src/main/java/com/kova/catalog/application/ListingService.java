@@ -179,6 +179,14 @@ public class ListingService implements Catalog {
                 : listings.newestAfter(afterTime, afterId, Limit.of(limit));
     }
 
+    /** Search results in the order the search ranked them. */
+    @Transactional(readOnly = true)
+    public List<Listing> byIdsInOrder(List<UUID> ids) {
+        Map<UUID, Listing> found = new java.util.HashMap<>();
+        listings.findByIdIn(ids).forEach(l -> found.put(l.id(), l));
+        return ids.stream().map(found::get).filter(java.util.Objects::nonNull).toList();
+    }
+
     /** A listing page: live, paused or sold out for everyone; drafts only for their seller. */
     @Transactional(readOnly = true)
     public Listing view(UUID listingId, @Nullable UUID viewerUserId) {

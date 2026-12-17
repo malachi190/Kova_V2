@@ -442,6 +442,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/listings/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every category with how many listings are for sale in it. */
+        get: operations["categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search live listings: words (typos forgiven), category, price, condition, state. 24 per page. */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/listings/{id}": {
         parameters: {
             query?: never;
@@ -1170,6 +1204,13 @@ export interface components {
             password: string;
             phone: string;
         };
+        CategoryView: {
+            /** @enum {string} */
+            code: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            label: string;
+            /** Format: int64 */
+            liveListings: number;
+        };
         CodeSentResponse: {
             /** Format: int64 */
             expiresInSeconds: number;
@@ -1289,6 +1330,8 @@ export interface components {
             verifiedAt?: string;
         };
         ListingCard: {
+            /** @enum {string} */
+            category: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
             city: string;
             /** @enum {string} */
             condition: "NEW" | "LIKE_NEW" | "USED";
@@ -1305,6 +1348,8 @@ export interface components {
             title: string;
         };
         ListingDetail: {
+            /** @enum {string} */
+            category: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
             city: string;
             /** @enum {string} */
             condition: "NEW" | "LIKE_NEW" | "USED";
@@ -1336,6 +1381,11 @@ export interface components {
             nextCursor?: string;
         };
         ListingRequest: {
+            /**
+             * @description Defaults to OTHER
+             * @enum {string}
+             */
+            category?: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
             city: string;
             /** @enum {string} */
             condition: "NEW" | "LIKE_NEW" | "USED";
@@ -1550,6 +1600,14 @@ export interface components {
             /** Format: date-time */
             ranAt: string;
             status: string;
+        };
+        SearchPage: {
+            hasMore: boolean;
+            items: components["schemas"]["ListingCard"][];
+            /** Format: int32 */
+            page: number;
+            /** Format: int64 */
+            total: number;
         };
         SellerOrderSummary: {
             /** Format: int64 */
@@ -2274,6 +2332,56 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ListingPage"];
+                };
+            };
+        };
+    };
+    categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CategoryView"][];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                category?: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER" | null;
+                minPriceKobo?: number | null;
+                maxPriceKobo?: number | null;
+                condition?: "NEW" | "LIKE_NEW" | "USED" | null;
+                state?: string | null;
+                sort?: "RELEVANCE" | "NEWEST" | "PRICE_LOW" | "PRICE_HIGH";
+                page?: number;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchPage"];
                 };
             };
         };

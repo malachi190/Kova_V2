@@ -50,6 +50,7 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Breaking a module cycle](#breaking-a-module-cycle)
 - [Server-rendered first page, client after](#server-rendered-first-page-client-after)
 - [Spring picks beans by their real class](#spring-picks-beans-by-their-real-class)
+- [Search with Postgres: full text + trigrams](#search-with-postgres-full-text--trigrams)
 
 ---
 
@@ -296,4 +297,10 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** `PaystackClient` implements `PaymentGateway` and `PayoutGateway`. Locally, payments are real Paystack but payouts are simulated, and the app refused to start: two payout gateways. The tests never caught it because they simulate both; the smoke test did. Fix: each `@Bean` wraps the client in a small class that implements only its own interface (`PaymentsConfig`), and `PaymentsConfigTest` starts the config with every provider mix.
 - **Keywords to research:** `Spring bean resolution by type`, `NoUniqueBeanDefinitionException`, `@Primary vs @Qualifier`, `ApplicationContextRunner`, `adapter / decorator pattern`, `interface segregation`
 - **Interview angle:** "Tests passed but the real configuration didn't start; I added a test that boots each provider combination, because config bugs hide where tests use different settings from production."
+
+### Search with Postgres: full text + trigrams
+- **What it is:** *full-text search* turns text into normalised words ("phones" → "phone") and finds rows containing the searched words, ranked by how well they match. *Trigrams* cut words into 3-letter pieces ("jacket" → jac, ack, cke, ket…) and compare how many pieces two words share, which forgives typos.
+- **How Kova uses it:** `listings.search_vector` is a generated `tsvector` (title words weigh more than description words) with a GIN index. `ListingSearch` matches `search_vector @@ websearch_to_tsquery(q)` **or** `q <% title` (trigram word similarity, GIN index with `gin_trgm_ops`), and sorts by `ts_rank + word_similarity`. The typo threshold is lowered to 0.4 with `set_config(..., true)`, which lasts only for that transaction. Filters are added to the WHERE clause only when given, always as bound parameters. No separate search server (Elasticsearch) until Kova outgrows this.
+- **Keywords to research:** `tsvector / tsquery`, `websearch_to_tsquery`, `ts_rank`, `GIN index`, `generated columns`, `pg_trgm`, `word_similarity`, `SQL injection and bound parameters`, `offset vs keyset pagination`
+- **Interview angle:** "Postgres already does good search with ranking and typo tolerance; I'd move to a search engine only when relevance tuning or scale demand it, not on day one."
 

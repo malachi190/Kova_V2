@@ -92,7 +92,12 @@ public abstract class IntegrationTest {
 
     /** A live listing with one photo; returns its id. */
     protected String liveListing(Seller seller, long priceNaira, int stock) {
-        String id = api.post("/api/v1/vendor/listings", listingBody(priceNaira, stock), seller.token()).text("id");
+        return liveListing(seller, listingBody(priceNaira, stock));
+    }
+
+    /** A live listing from a custom body (see {@link #listingBody}). */
+    protected String liveListing(Seller seller, Map<String, Object> body) {
+        String id = api.post("/api/v1/vendor/listings", body, seller.token()).text("id");
         String key = api.post("/api/v1/vendor/listings/" + id + "/photos/uploads",
                 Map.of("contentType", "image/jpeg", "size", 120_000), seller.token()).text("key");
         api.post("/api/v1/vendor/listings/" + id + "/photos", Map.of("key", key), seller.token());

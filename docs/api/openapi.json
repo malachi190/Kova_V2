@@ -286,6 +286,23 @@
         "required" : [ "password", "phone" ],
         "type" : "object"
       },
+      "CategoryView" : {
+        "properties" : {
+          "code" : {
+            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
+            "type" : "string"
+          },
+          "label" : {
+            "type" : "string"
+          },
+          "liveListings" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "code", "label", "liveListings" ],
+        "type" : "object"
+      },
       "CodeSentResponse" : {
         "properties" : {
           "expiresInSeconds" : {
@@ -602,6 +619,10 @@
       },
       "ListingCard" : {
         "properties" : {
+          "category" : {
+            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
+            "type" : "string"
+          },
           "city" : {
             "type" : "string"
           },
@@ -635,11 +656,15 @@
             "type" : "string"
           }
         },
-        "required" : [ "city", "condition", "id", "priceKobo", "state", "status", "title" ],
+        "required" : [ "category", "city", "condition", "id", "priceKobo", "state", "status", "title" ],
         "type" : "object"
       },
       "ListingDetail" : {
         "properties" : {
+          "category" : {
+            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
+            "type" : "string"
+          },
           "city" : {
             "type" : "string"
           },
@@ -698,7 +723,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "city", "condition", "deliveryDays", "description", "id", "photos", "priceKobo", "state", "status", "stock", "store", "title", "updatedAt", "vendorId" ],
+        "required" : [ "category", "city", "condition", "deliveryDays", "description", "id", "photos", "priceKobo", "state", "status", "stock", "store", "title", "updatedAt", "vendorId" ],
         "type" : "object"
       },
       "ListingPage" : {
@@ -719,6 +744,11 @@
       },
       "ListingRequest" : {
         "properties" : {
+          "category" : {
+            "description" : "Defaults to OTHER",
+            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
+            "type" : "string"
+          },
           "city" : {
             "maxLength" : 60,
             "minLength" : 0,
@@ -1284,6 +1314,29 @@
           }
         },
         "required" : [ "chargedKobo", "day", "escrowKobo", "id", "pendingKobo", "problems", "ranAt", "status" ],
+        "type" : "object"
+      },
+      "SearchPage" : {
+        "properties" : {
+          "hasMore" : {
+            "type" : "boolean"
+          },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ListingCard"
+            },
+            "type" : "array"
+          },
+          "page" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "total" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "hasMore", "items", "page", "total" ],
         "type" : "object"
       },
       "SellerOrderSummary" : {
@@ -2408,6 +2461,121 @@
           }
         },
         "summary" : "Newest live listings first. Page with the returned cursor.",
+        "tags" : [ "Listings" ]
+      }
+    },
+    "/api/v1/listings/categories" : {
+      "get" : {
+        "operationId" : "categories",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/CategoryView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Every category with how many listings are for sale in it.",
+        "tags" : [ "Listings" ]
+      }
+    },
+    "/api/v1/listings/search" : {
+      "get" : {
+        "operationId" : "search",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "category",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "minPriceKobo",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "maxPriceKobo",
+          "required" : false,
+          "schema" : {
+            "format" : "int64",
+            "type" : [ "integer", "null" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "condition",
+          "required" : false,
+          "schema" : {
+            "enum" : [ "NEW", "LIKE_NEW", "USED" ],
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "state",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "sort",
+          "required" : false,
+          "schema" : {
+            "default" : "RELEVANCE",
+            "enum" : [ "RELEVANCE", "NEWEST", "PRICE_LOW", "PRICE_HIGH" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "page",
+          "required" : false,
+          "schema" : {
+            "default" : 0,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 24,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SearchPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Search live listings: words (typos forgiven), category, price, condition, state. 24 per page.",
         "tags" : [ "Listings" ]
       }
     },
