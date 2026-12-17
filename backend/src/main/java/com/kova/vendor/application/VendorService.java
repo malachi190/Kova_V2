@@ -207,6 +207,12 @@ public class VendorService {
         return banking.banks();
     }
 
+    /** One more completed order (consumer of {@code order.completed}; the queue dedups redeliveries). */
+    @Transactional
+    public void orderCompleted(UUID vendorId) {
+        profiles.findById(vendorId).ifPresent(p -> p.orderCompleted(clock.instant()));
+    }
+
     // ---- helpers --------------------------------------------------------------------------------
 
     private VendorProfile load(UUID userId) {

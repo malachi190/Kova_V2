@@ -1,13 +1,17 @@
 package com.kova;
 
 import com.kova.shared.messaging.ProbeConsumerConfig;
+import com.kova.identity.application.AdminProvisioning;
+import com.kova.identity.domain.Totp;
 import com.kova.support.Api;
 import com.kova.support.MailpitClient;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
 import org.awaitility.Awaitility;
 import org.junit.jupiter.api.BeforeEach;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.context.annotation.Import;
@@ -90,6 +94,17 @@ public abstract class IntegrationTest {
             throw new IllegalStateException("Could not publish: " + live.body());
         }
         return id;
+    }
+
+    @Autowired
+    private AdminProvisioning adminProvisioning;
+
+    /** A signed-in admin (password + TOTP). */
+    protected String adminToken() {
+        AdminProvisioning.AdminCredentials admin = adminProvisioning.createAdmin(uniqueEmail());
+        String code = Totp.codeAt(admin.totpSecret(), Totp.stepAt(Instant.now()));
+        return api.post("/api/v1/auth/admin/login", Map.of("email", admin.email(), "password", admin.password(),
+                "totpCode", code)).text("accessToken");
     }
 
     /** A fresh valid Nigerian mobile number (+23480 + 8 random digits). */

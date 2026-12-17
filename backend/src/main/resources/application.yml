@@ -103,12 +103,32 @@ kova:
       refresh:    { capacity: 30, period: 1m }
       kyc-submit: { capacity: 5,  period: 1h }
       bank-set:   { capacity: 5,  period: 1h }
+      checkout:   { capacity: 20, period: 10m }      # orders placed per user
+      withdraw:   { capacity: 5,  period: 1h }       # withdrawal requests per seller
+  orders:                                         # timers and limits (SYSTEM.md §7, §9.2, §11.2)
+    checkout-ttl: 30m
+    grace: 24h
+    release-after: 48h
+    reminder-before: 24h
+    refund-check-after: 10m
+    new-vendor-max-order: 10000000                # kobo: ₦100,000
+    new-vendor-max-exposure: 30000000             # kobo: ₦300,000
+  jobs:
+    enabled: true
+    sweep-interval: 1m
+    reminder-interval: 15m
+    stuck-interval: 10m
   mail:
     from: ${KOVA_MAIL_FROM:Kova <no-reply@kova.local>}
   kyc:
     provider: ${KOVA_KYC_PROVIDER:simulated}      # simulated until a sandbox key exists (SYSTEM.md §24)
   banking:
     provider: ${KOVA_BANKING_PROVIDER:simulated}  # simulated until Paystack keys exist (Phase 2)
+  payments:                                       # SYSTEM.md §12
+    provider: ${KOVA_PAYMENTS_PROVIDER:simulated}         # paystack | simulated (checkout, verify, refunds)
+    payout-provider: ${KOVA_PAYOUTS_PROVIDER:simulated}   # paystack | simulated (transfers)
+    secret-key: ${KOVA_PAYSTACK_SECRET_KEY:}              # also verifies webhook signatures
+    base-url: https://api.paystack.co
   storage:                                        # listing photos (SYSTEM.md §15)
     provider: ${KOVA_STORAGE_PROVIDER:simulated}  # r2 when KOVA_R2_* are set (backend/.env locally)
     endpoint: ${KOVA_R2_ENDPOINT:}

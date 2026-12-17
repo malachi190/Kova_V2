@@ -1,0 +1,101 @@
+package com.kova.orders.api;
+
+import com.kova.orders.domain.DeliveryAddress;
+import com.kova.orders.domain.FeeCalculator;
+import com.kova.orders.domain.Order;
+import com.kova.orders.domain.OrderStatus;
+import com.kova.orders.domain.RefundKind;
+import com.kova.orders.infrastructure.OrderHistory;
+import io.swagger.v3.oas.annotations.media.Schema;
+import jakarta.validation.Valid;
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotBlank;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Pattern;
+import jakarta.validation.constraints.Size;
+import java.time.Instant;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+
+/** Money is whole kobo ({@code …Kobo}). */
+public final class OrderDtos {
+
+    private OrderDtos() {
+    }
+
+    public record AddressRequest(
+            @NotBlank @Size(max = 80) String name,
+            @NotBlank @Pattern(regexp = "^\\+?[0-9 ]{10,16}$", message = "Enter a phone number.") String phone,
+            @NotBlank @Size(max = 200) String address,
+            @NotBlank @Size(max = 60) String city,
+            @NotBlank @Size(max = 40) String state,
+            @Nullable @Size(max = 200) String note) {
+
+        DeliveryAddress toAddress() {
+            return new DeliveryAddress(name.trim(), phone.replace(" ", ""), address.trim(), city.trim(), state.trim(),
+                    note == null || note.isBlank() ? null : note.trim());
+        }
+    }
+
+    public record PlaceOrderRequest(@NotNull UUID listingId, @Min(1) @Max(10) int quantity,
+                                    @NotNull @Valid AddressRequest delivery) {
+    }
+
+    public record ReasonRequest(@Nullable @Size(max = 300) String reason) {
+    }
+
+    public record RequiredReasonRequest(@NotBlank @Size(max = 300) String reason) {
+    }
+
+    public record ShipRequest(@Nullable @Size(max = 200) @Schema(description = "Courier and tracking number, optional") String trackingNote) {
+    }
+
+    public record QuoteResponse(long priceKobo, long serviceFeeKobo, long totalKobo, int feeVersion) {
+
+        static QuoteResponse of(FeeCalculator.Quote q) {
+            return new QuoteResponse(q.price().kobo(), q.serviceFee().kobo(), q.total().kobo(), q.version());
+        }
+    }
+
+    public record DeliveryView(String name, String phone, String address, String city, String state, @Nullable String note) {
+    }
+
+    public record RefundView(@Nullable RefundKind kind, long amountKobo, Order.RefundState status,
+                             @Nullable Instant requestedAt, @Nullable Instant refundedAt) {
+    }
+
+    public record EventView(@Nullable OrderStatus from, OrderStatus to, String actor, @Nullable String reason, Instant at) {
+    }
+
+    /**
+     * One order, for its buyer or its seller. {@code delivery} is shown to the seller only once paid.
+     * {@code paymentHeld}: the amount paid did not match; an admin is reviewing.
+     */
+    public record OrderView(UUID id, String ref, OrderStatus status, UUID listingId, String title,
+                            @Nullable String coverUrl, int quantity, long unitPriceKobo, long priceKobo,
+                            long serviceFeeKobo, long totalKobo, UUID vendorId, String storeName,
+                            @Nullable String checkoutUrl, boolean paymentHeld, @Nullable DeliveryView delivery,
+                            Instant createdAt, Instant expiresAt, @Nullable Instant paidAt, @Nullable Instant shipBy,
+                            @Nullable Instant graceUntil, @Nullable Instant shippedAt, @Nullable String trackingNote,
+                            @Nullable Instant autoReleaseAt, @Nullable Instant completedAt, @Nullable RefundView refund,
+                            @Nullable String closeReason) {
+    }
+
+    public record OrderList(List<OrderView> items) {
+    }
+
+    /** Seller dashboard: counts by what needs doing, and sales. */
+    public record SellerOrderSummary(long toShip, long overdue, long inTransit, long disputed, long completed,
+                                     long awaitingPayment, long salesLast30DaysKobo) {
+    }
+
+    public record AdminOrderView(OrderView order, UUID buyerId, @Nullable String buyerIp, long paidAmountKobo,
+                                 long paystackFeeKobo, @Nullable String paymentFlag, List<EventView> history) {
+    }
+
+    static EventView event(OrderHistory.Entry e) {
+        return new EventView(e.from(), e.to(), e.actorType().name().toLowerCase(), e.reason(), e.at());
+    }
+}
