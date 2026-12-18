@@ -78,6 +78,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
+        /** Every order, newest first, 50 a page (limit ≤ 100). q = order number, item, delivery name, buyer email or store name. Continue with the returned nextCursor. */
         get: operations["list_3"];
         put?: never;
         post?: never;
@@ -500,7 +501,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Search live listings: words (typos forgiven), category, price, condition, state. 24 per page. */
+        /** Search live listings: words (typos forgiven), category, price, condition, state. 24 a page; continue with the returned nextCursor (no page limit). total is on the first page only. */
         get: operations["search"];
         put?: never;
         post?: never;
@@ -993,7 +994,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Your orders, newest first. Filter with ?status=PAID&status=SHIP_OVERDUE. */
+        /** Your orders, newest first, 50 a page (limit ≤ 100). Filter with ?status=PAID&status=SHIP_OVERDUE; q = order number, item or buyer's delivery name. Continue with the returned nextCursor. */
         get: operations["list"];
         put?: never;
         post?: never;
@@ -1475,6 +1476,10 @@ export interface components {
         OrderList: {
             items: components["schemas"]["OrderView"][];
         };
+        OrderPage: {
+            items: components["schemas"]["OrderView"][];
+            nextCursor?: string;
+        };
         OrderView: {
             /** Format: date-time */
             autoReleaseAt?: string;
@@ -1643,12 +1648,10 @@ export interface components {
             status: string;
         };
         SearchPage: {
-            hasMore: boolean;
             items: components["schemas"]["ListingCard"][];
-            /** Format: int32 */
-            page: number;
+            nextCursor?: string;
             /** Format: int64 */
-            total: number;
+            total?: number;
         };
         SellerOrderSummary: {
             /** Format: int64 */
@@ -1854,6 +1857,9 @@ export interface operations {
         parameters: {
             query?: {
                 status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -1867,7 +1873,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["OrderList"];
+                    "*/*": components["schemas"]["OrderPage"];
                 };
             };
         };
@@ -2455,7 +2461,7 @@ export interface operations {
                 condition?: "NEW" | "LIKE_NEW" | "USED" | null;
                 state?: string | null;
                 sort?: "RELEVANCE" | "NEWEST" | "PRICE_LOW" | "PRICE_HIGH";
-                page?: number;
+                cursor?: string | null;
                 limit?: number;
             };
             header?: never;
@@ -3200,6 +3206,9 @@ export interface operations {
         parameters: {
             query?: {
                 status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
             };
             header?: never;
             path?: never;
@@ -3213,7 +3222,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "*/*": components["schemas"]["OrderList"];
+                    "*/*": components["schemas"]["OrderPage"];
                 };
             };
         };

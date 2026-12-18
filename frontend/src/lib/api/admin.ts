@@ -42,7 +42,8 @@ export function useFailedRefunds() {
   return useQuery({
     queryKey: ["admin", "failed-refunds"],
     queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/admin/orders", { params: { query: { status: ["REFUNDING"] } } });
+      // Refunding orders are few; one page of 100 covers them.
+      const { data, error } = await api.GET("/api/v1/admin/orders", { params: { query: { status: ["REFUNDING"], limit: 100 } } });
       if (error) throw error;
       return data.items.filter((o) => o.refund?.status === "FAILED");
     },
@@ -60,17 +61,6 @@ export function useReconciliation() {
   });
 }
 
-/** Every order (newest first, up to 200), optionally only some statuses. */
-export function useAdminOrders(statuses?: Schemas["OrderView"]["status"][]) {
-  return useQuery({
-    queryKey: ["admin", "orders", statuses?.join(",") ?? "all"],
-    queryFn: async () => {
-      const { data, error } = await api.GET("/api/v1/admin/orders", { params: { query: statuses ? { status: statuses } : {} } });
-      if (error) throw error;
-      return data.items;
-    },
-  });
-}
 
 export function useAdminOrder(id: string) {
   return useQuery({

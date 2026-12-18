@@ -8,6 +8,8 @@ import com.kova.orders.domain.Order;
 import com.kova.orders.domain.OrderStatus;
 import com.kova.shared.security.CurrentUser;
 import com.kova.identity.api.UserDirectory;
+import com.kova.orders.application.OrderLists;
+import com.kova.orders.api.OrderDtos.OrderPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -32,16 +34,24 @@ class AdminOrderController {
     private final OrderAdminService admin;
     private final OrderViews views;
     private final UserDirectory users;
+    private final OrderLists lists;
 
-    AdminOrderController(OrderAdminService admin, OrderViews views, UserDirectory users) {
+    AdminOrderController(OrderAdminService admin, OrderViews views, UserDirectory users, OrderLists lists) {
+        this.lists = lists;
         this.admin = admin;
         this.views = views;
         this.users = users;
     }
 
     @GetMapping
-    OrderList list(@RequestParam(required = false) @Nullable List<OrderStatus> status) {
-        return new OrderList(views.many(admin.list(status == null ? List.of() : status, 200), false));
+    @Operation(summary = "Every order, newest first, 50 a page (limit ≤ 100). q = order number, item, delivery name, "
+            + "buyer email or store name. Continue with the returned nextCursor.")
+    OrderPage list(@RequestParam(required = false) @Nullable List<OrderStatus> status,
+                   @RequestParam(required = false) @Nullable String q,
+                   @RequestParam(required = false) @Nullable String cursor,
+                   @RequestParam(defaultValue = "50") int limit) {
+        OrderLists.Page page = lists.admin(status == null ? List.of() : status, q, cursor, limit);
+        return new OrderPage(views.many(page.items(), false), page.nextCursor());
     }
 
     @GetMapping("/held-payments")

@@ -1,5 +1,6 @@
 package com.kova.vendor.api;
 
+import java.util.List;
 import java.util.Optional;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -25,4 +26,7 @@ public interface VendorDirectory {
     Optional<VendorSummary> find(UUID vendorId);
 
     Optional<VendorSummary> findByUserId(UUID userId);
+
+    /** Stores whose name contains this text (any case), at most {@code limit}. For admin search. */
+    List<UUID> idsByStoreName(String part, int limit);
 }

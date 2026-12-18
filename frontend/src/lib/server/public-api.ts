@@ -23,7 +23,7 @@ export const listing = (id: string) =>
 
 /** Search, with the page's query string passed through (only known keys). */
 export function search(params: Record<string, string | undefined>) {
-  const keys = ["q", "category", "minPriceKobo", "maxPriceKobo", "condition", "state", "sort", "page", "limit"];
+  const keys = ["q", "category", "minPriceKobo", "maxPriceKobo", "condition", "state", "sort", "limit"];
   const qs = new URLSearchParams();
   for (const k of keys) if (params[k]) qs.set(k, params[k]!);
   return get<Schemas["SearchPage"]>(`/api/v1/listings/search?${qs}`);

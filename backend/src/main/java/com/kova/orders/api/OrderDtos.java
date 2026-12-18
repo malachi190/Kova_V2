@@ -86,6 +86,10 @@ public final class OrderDtos {
     public record OrderList(List<OrderView> items) {
     }
 
+    /** One page of a "load more" list; {@code nextCursor} is null on the last page. */
+    public record OrderPage(List<OrderView> items, @Nullable String nextCursor) {
+    }
+
     /** Seller dashboard: counts by what needs doing, and sales. */
     public record SellerOrderSummary(long toShip, long overdue, long inTransit, long disputed, long completed,
                                      long awaitingPayment, long salesLast30DaysKobo) {

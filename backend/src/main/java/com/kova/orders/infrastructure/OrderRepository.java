@@ -26,10 +26,6 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     List<Order> findByBuyerIdOrderByCreatedAtDesc(UUID buyerId, Limit limit);
 
-    List<Order> findByVendorIdAndStatusInOrderByCreatedAtDesc(UUID vendorId, Collection<OrderStatus> statuses, Limit limit);
-
-    List<Order> findByStatusInOrderByUpdatedAtDesc(Collection<OrderStatus> statuses, Limit limit);
-
     List<Order> findByPaymentFlagIsNotNullAndStatusOrderByUpdatedAtDesc(OrderStatus status, Limit limit);
 
     /** Vendor limits (SYSTEM.md §11.2): escrow + unpaid orders still open. */

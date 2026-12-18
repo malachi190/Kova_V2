@@ -53,6 +53,7 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Search with Postgres: full text + trigrams](#search-with-postgres-full-text--trigrams)
 - [Password reset without leaking accounts](#password-reset-without-leaking-accounts)
 - [Retries and side effects: once per recipient](#retries-and-side-effects-once-per-recipient)
+- [Keyset pagination: "Load more" without limits](#keyset-pagination-load-more-without-limits)
 
 ---
 
@@ -317,4 +318,10 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** one `order.paid` event emails the buyer and the seller. A seller address Resend refused (`550`) made the event retry, and the buyer got the same email 4 times. Now `SentEmails` writes a row per recipient in its own transaction (`REQUIRES_NEW`) after each send and checks it first, so a retry only re-sends what failed. Permanent refusals (SMTP 5xx) are not retried at all; temporary ones (4xx, timeouts) are.
 - **Keywords to research:** `idempotency key`, `at-least-once delivery`, `exactly-once is a myth`, `REQUIRES_NEW propagation`, `SMTP reply codes 4xx vs 5xx`, `poison message`
 - **Interview angle:** "Messaging gives at-least-once delivery, so every side effect must be idempotent, and the dedupe record has to be as fine-grained as the side effect: per recipient, not per event."
+
+### Keyset pagination: "Load more" without limits
+- **What it is:** two ways to fetch page N. *Offset* ("skip 500, take 50") makes the database walk past every skipped row, and rows shift when new ones arrive (you see duplicates or miss some). *Keyset* ("give me 50 older than the last one I saw") jumps straight there with an index and never shifts. The position travels as an opaque *cursor*.
+- **How Kova uses it:** `shared.web.Cursor` encodes the last row's sort values (e.g. `created_at|id`). Order lists use `WHERE (created_at, id) < (:t, :id) ORDER BY created_at DESC, id DESC`; the id breaks ties so no two rows share a position. Listing search adds "sold out last" and the sort key (price or publish time) to the cursor, using an OR-chain because the columns sort in different directions. "Best match" can't be keyset-paged (its score isn't stored), so its cursor holds an offset. Search moved to the database too: filtering only the rows already loaded in the browser silently misses everything else.
+- **Keywords to research:** `keyset pagination`, `seek method`, `cursor-based pagination`, `row value comparison`, `OFFSET performance`, `stable sort tie-breaker`
+- **Interview angle:** "Offset pagination gets slower and less correct as you go deeper; keyset with a unique tie-breaker is O(page size) at any depth. Cursors are opaque so the server can change how they work."
 

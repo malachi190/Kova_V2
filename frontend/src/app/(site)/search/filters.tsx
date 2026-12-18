@@ -21,7 +21,7 @@ export function Filters({ params: p }: { params: Params }) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
   const go = (change: Params) => {
-    const next: Params = { ...p, page: undefined, ...change };
+    const next: Params = { ...p, ...change };
     const qs = new URLSearchParams(Object.entries(next).filter((e): e is [string, string] => !!e[1]));
     router.push(`/search?${qs}`);
   };

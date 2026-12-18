@@ -2,7 +2,10 @@ package com.kova.catalog.infrastructure;
 
 import com.kova.catalog.domain.Category;
 import com.kova.catalog.domain.ItemCondition;
-import java.util.ArrayList;
+import com.kova.shared.web.Cursor;
+import java.time.Instant;
+import java.time.OffsetDateTime;
+import java.time.ZoneOffset;
 import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
@@ -21,7 +24,8 @@ import org.springframework.transaction.annotation.Transactional;
  *       work like a search engine) <b>or</b> a close match to a word in the title, for typos
  *       ({@code pg_trgm} word similarity {@code <%}: "jaket" finds "Denim jacket").</li>
  *   <li>Relevance = text rank + word similarity. Sold-out listings sort after available ones.</li>
- *   <li>Offset pages: search results are browsed a few pages deep, so keyset paging isn't worth it.</li>
+ *   <li>"Load more" with no page cap: Newest and price sorts continue right after the last listing shown
+ *       (keyset); Best match continues by position (offset), since its score isn't stored.</li>
  * </ul>
  */
 @Component
@@ -31,10 +35,11 @@ public class ListingSearch {
 
     public record Query(@Nullable String text, @Nullable Category category, @Nullable Long minKobo,
                         @Nullable Long maxKobo, @Nullable ItemCondition condition, @Nullable String state, Sort sort,
-                        int page, int size) {
+                        @Nullable String cursor, int size) {
     }
 
-    public record Result(List<UUID> ids, long total) {
+    /** @param total only on the first page (null after); @param nextCursor null on the last page */
+    public record Result(List<UUID> ids, @Nullable Long total, @Nullable String nextCursor) {
     }
 
     private final JdbcClient jdbc;
@@ -80,21 +85,79 @@ public class ListingSearch {
         }
 
         Sort sort = q.sort() == Sort.RELEVANCE && !hasText ? Sort.NEWEST : q.sort();
-        String order = switch (sort) {
-            case RELEVANCE -> "ts_rank(search_vector, websearch_to_tsquery('english', :q)) + word_similarity(:q, title) DESC";
-            case NEWEST -> "published_at DESC";
-            case PRICE_LOW -> "price ASC";
-            case PRICE_HIGH -> "price DESC";
-        };
+        Long total = q.cursor() == null
+                ? jdbc.sql("SELECT count(*) FROM listings WHERE " + where).params(params).query(Long.class).single()
+                : null;
 
-        long total = jdbc.sql("SELECT count(*) FROM listings WHERE " + where).params(params).query(Long.class).single();
         Map<String, Object> page = new HashMap<>(params);
-        page.put("limit", q.size());
-        page.put("offset", q.page() * q.size());
-        List<UUID> ids = jdbc.sql("SELECT id FROM listings WHERE " + where
-                        + " ORDER BY (status = 'SOLD_OUT'), " + order + ", published_at DESC, id DESC LIMIT :limit OFFSET :offset")
-                .params(page).query(UUID.class).list();
-        return new Result(new ArrayList<>(ids), total);
+        page.put("limit", q.size() + 1);
+        String[] after = Cursor.decode(q.cursor(), 4);
+        if (after != null && !after[0].equals(kind(sort))) {
+            throw Cursor.badCursor(); // the sort changed: start again
+        }
+        List<Row> rows;
+        if (sort == Sort.RELEVANCE) {
+            // Ranked by score, which isn't stored, so later pages continue by position (OFFSET).
+            long offset = after == null ? 0 : parseLong(after[2]);
+            page.put("offset", offset);
+            rows = jdbc.sql("SELECT id, status = 'SOLD_OUT' AS sold_out, 0 AS k FROM listings WHERE " + where
+                            + " ORDER BY sold_out, ts_rank(search_vector, websearch_to_tsquery('english', :q))"
+                            + " + word_similarity(:q, title) DESC, published_at DESC, id DESC LIMIT :limit OFFSET :offset")
+                    .params(page).query((rs, i) -> new Row(rs.getObject(1, UUID.class), rs.getBoolean(2), null)).list();
+            String next = rows.size() > q.size() ? Cursor.encode(kind(sort), "-", offset + q.size(), "-") : null;
+            return new Result(ids(rows, q.size()), total, next);
+        }
+
+        // Keyset: sold out last, then the sort key, then id; continue right after the last row shown.
+        String key = sort == Sort.NEWEST ? "published_at" : "price";
+        boolean desc = sort != Sort.PRICE_LOW;
+        if (after != null) {
+            try {
+                page.put("afterSoldOut", Boolean.parseBoolean(after[1]));
+                page.put("afterKey", sort == Sort.NEWEST ? Instant.parse(after[2]).atOffset(ZoneOffset.UTC) : Long.parseLong(after[2]));
+                page.put("afterId", UUID.fromString(after[3]));
+            } catch (RuntimeException e) {
+                throw Cursor.badCursor();
+            }
+            String soldOut = "(status = 'SOLD_OUT')";
+            where.append(" AND (" + soldOut + " > :afterSoldOut OR (" + soldOut + " = :afterSoldOut AND (" + key
+                    + (desc ? " < " : " > ") + ":afterKey OR (" + key + " = :afterKey AND id < :afterId))))");
+        }
+        rows = jdbc.sql("SELECT id, status = 'SOLD_OUT' AS sold_out, " + key + " AS k FROM listings WHERE " + where
+                        + " ORDER BY sold_out, " + key + (desc ? " DESC" : " ASC") + ", id DESC LIMIT :limit")
+                .params(page)
+                .query((rs, i) -> new Row(rs.getObject(1, UUID.class), rs.getBoolean(2),
+                        sort == Sort.NEWEST ? rs.getObject(3, OffsetDateTime.class).toInstant().toString() : String.valueOf(rs.getLong(3))))
+                .list();
+        String next = null;
+        if (rows.size() > q.size()) {
+            Row last = rows.get(q.size() - 1);
+            next = Cursor.encode(kind(sort), last.soldOut(), last.key(), last.id());
+        }
+        return new Result(ids(rows, q.size()), total, next);
+    }
+
+    private record Row(UUID id, boolean soldOut, @Nullable String key) {
+    }
+
+    private static List<UUID> ids(List<Row> rows, int size) {
+        return rows.stream().limit(size).map(Row::id).toList();
+    }
+
+    private static String kind(Sort sort) {
+        return sort.name().substring(0, 2);
+    }
+
+    private static long parseLong(String s) {
+        try {
+            long n = Long.parseLong(s);
+            if (n >= 0) {
+                return n;
+            }
+        } catch (NumberFormatException e) {
+            // fall through
+        }
+        throw Cursor.badCursor();
     }
 
     /** Live (buyable) listings per category, for the home page tiles. */

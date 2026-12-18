@@ -10,7 +10,6 @@ import com.kova.shared.audit.AuditTrail;
 import com.kova.shared.error.KovaException;
 import java.time.Clock;
 import java.time.Instant;
-import java.util.EnumSet;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -35,12 +34,6 @@ public class OrderAdminService {
         this.orderService = orderService;
         this.audit = audit;
         this.clock = clock;
-    }
-
-    @Transactional(readOnly = true)
-    public List<Order> list(List<OrderStatus> statuses, int limit) {
-        return orders.findByStatusInOrderByUpdatedAtDesc(
-                statuses.isEmpty() ? EnumSet.allOf(OrderStatus.class) : EnumSet.copyOf(statuses), Limit.of(limit));
     }
 
     /** Payments that did not match the order total, waiting for a decision. */

@@ -52,10 +52,70 @@ class SearchIT extends IntegrationTest {
 
         JsonNode page = api.get("/api/v1/listings/search?q=" + word + "&limit=2", null).body();
         assertThat(page.get("total").asLong()).isEqualTo(3);
-        assertThat(page.get("hasMore").asBoolean()).isTrue();
+        assertThat(page.get("nextCursor").isNull()).isFalse();
         assertThat(page.get("items").get(0).get("category").asString()).isNotBlank();
         assertThat(api.get("/api/v1/listings/search?q=" + "x".repeat(101), null).code()).isEqualTo("QUERY_TOO_LONG");
         assertThat(api.get("/api/v1/vendor/listings/" + draft, seller.token()).body().get("category").asString()).isEqualTo("PHONES_TABLETS");
+    }
+
+    /** Every listing exactly once, in order, however the results are sorted; no page limit. */
+    @Test
+    void loadMoreWalksEveryResultOnceInEverySort() {
+        Seller seller = seller();
+        long[] prices = {30_000, 10_000, 50_000, 20_000, 40_000};
+        for (int i = 0; i < prices.length; i++) {
+            liveListing(seller, body("Item " + i + " " + word, "ELECTRONICS", prices[i], "Lagos", "NEW"));
+        }
+        // One listing sells out: it must come after all available ones.
+        Map<String, Object> lastOne = body("Last one " + word, "ELECTRONICS", 1_000, "Lagos", "NEW");
+        lastOne.put("stock", 1);
+        String soldOut = liveListing(seller, lastOne);
+        Buyer buyer = buyer();
+        String order = api.post("/api/v1/orders", Map.of("listingId", soldOut, "quantity", 1, "delivery", ADDRESS), buyer.token()).text("id");
+        paystack.pay(order);
+        api.post("/api/v1/orders/" + order + "/verify-payment", null, buyer.token());
+
+        for (String sort : List.of("NEWEST", "PRICE_LOW", "PRICE_HIGH", "RELEVANCE")) {
+            List<JsonNode> all = walk("q=" + word + "&sort=" + sort + "&limit=2");
+            assertThat(all).as(sort).hasSize(6);
+            assertThat(all.stream().map(i -> i.get("id").asString()).distinct()).as(sort).hasSize(6);
+            assertThat(all.getLast().get("status").asString()).as(sort).isEqualTo("SOLD_OUT");
+            List<Long> available = all.subList(0, 5).stream().map(i -> i.get("priceKobo").asLong()).toList();
+            if (sort.equals("PRICE_LOW")) {
+                assertThat(available).isSorted();
+            }
+            if (sort.equals("PRICE_HIGH")) {
+                assertThat(available.reversed()).isSorted();
+            }
+        }
+        assertThat(walk("q=" + word + "&sort=NEWEST&limit=2").getFirst().get("title").asString()).isEqualTo("Item 4 " + word);
+    }
+
+    @Test
+    void aBadOrMismatchedCursorStartsOver() {
+        assertThat(api.get("/api/v1/listings/search?cursor=not-a-cursor", null).code()).isEqualTo("BAD_CURSOR");
+        Seller seller = seller();
+        liveListing(seller, body("A " + word, "OTHER", 1_000, "Lagos", "NEW"));
+        liveListing(seller, body("B " + word, "OTHER", 2_000, "Lagos", "NEW"));
+        String next = api.get("/api/v1/listings/search?q=" + word + "&sort=NEWEST&limit=1", null).text("nextCursor");
+        assertThat(api.get("/api/v1/listings/search?q=" + word + "&sort=PRICE_LOW&cursor=" + next, null).code()).isEqualTo("BAD_CURSOR");
+    }
+
+    /** Follows nextCursor to the end; checks total is on the first page only. */
+    List<JsonNode> walk(String query) {
+        List<JsonNode> all = new java.util.ArrayList<>();
+        String cursor = null;
+        for (int page = 0; page < 20; page++) {
+            JsonNode body = api.get("/api/v1/listings/search?" + query + (cursor == null ? "" : "&cursor=" + cursor), null).body();
+            assertThat(body.get("total").isNull()).isEqualTo(cursor != null);
+            body.get("items").forEach(all::add);
+            JsonNode next = body.get("nextCursor");
+            if (next == null || next.isNull()) {
+                return all;
+            }
+            cursor = next.asString();
+        }
+        throw new AssertionError("Paging never ended");
     }
 
     @Test

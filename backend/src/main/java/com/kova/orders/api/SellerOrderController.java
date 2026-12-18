@@ -1,6 +1,5 @@
 package com.kova.orders.api;
 
-import com.kova.orders.api.OrderDtos.OrderList;
 import com.kova.orders.api.OrderDtos.OrderView;
 import com.kova.orders.api.OrderDtos.RequiredReasonRequest;
 import com.kova.orders.api.OrderDtos.SellerOrderSummary;
@@ -11,19 +10,19 @@ import com.kova.orders.infrastructure.OrderRepository;
 import com.kova.shared.error.KovaException;
 import com.kova.shared.security.CurrentUser;
 import com.kova.vendor.api.VendorDirectory;
+import com.kova.orders.application.OrderLists;
+import com.kova.orders.api.OrderDtos.OrderPage;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import java.time.Clock;
 import java.time.Duration;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
-import org.springframework.data.domain.Limit;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
@@ -44,9 +43,11 @@ class SellerOrderController {
     private final VendorDirectory vendors;
     private final OrderViews views;
     private final Clock clock;
+    private final OrderLists lists;
 
     SellerOrderController(OrderService orders, OrderRepository repository, VendorDirectory vendors, OrderViews views,
-                          Clock clock) {
+                          Clock clock, OrderLists lists) {
+        this.lists = lists;
         this.orders = orders;
         this.repository = repository;
         this.vendors = vendors;
@@ -55,11 +56,14 @@ class SellerOrderController {
     }
 
     @GetMapping
-    @Operation(summary = "Your orders, newest first. Filter with ?status=PAID&status=SHIP_OVERDUE.")
-    OrderList list(@RequestParam(required = false) @Nullable List<OrderStatus> status) {
-        var statuses = status == null || status.isEmpty() ? EnumSet.allOf(OrderStatus.class) : EnumSet.copyOf(status);
-        return new OrderList(views.many(repository.findByVendorIdAndStatusInOrderByCreatedAtDesc(vendorId(), statuses,
-                Limit.of(200)), true));
+    @Operation(summary = "Your orders, newest first, 50 a page (limit ≤ 100). Filter with ?status=PAID&status=SHIP_OVERDUE; "
+            + "q = order number, item or buyer's delivery name. Continue with the returned nextCursor.")
+    OrderPage list(@RequestParam(required = false) @Nullable List<OrderStatus> status,
+                   @RequestParam(required = false) @Nullable String q,
+                   @RequestParam(required = false) @Nullable String cursor,
+                   @RequestParam(defaultValue = "50") int limit) {
+        OrderLists.Page page = lists.seller(vendorId(), status == null ? List.of() : status, q, cursor, limit);
+        return new OrderPage(views.many(page.items(), true), page.nextCursor());
     }
 
     @GetMapping("/summary")

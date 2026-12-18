@@ -91,6 +91,7 @@ public final class ListingDtos {
     public record CategoryView(Category code, String label, long liveListings) {
     }
 
-    public record SearchPage(List<ListingCard> items, long total, int page, boolean hasMore) {
+    /** {@code total} only on the first page; {@code nextCursor} null on the last page. */
+    public record SearchPage(List<ListingCard> items, @Nullable Long total, @Nullable String nextCursor) {
     }
 }
