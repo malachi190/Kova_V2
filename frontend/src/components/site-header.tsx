@@ -147,8 +147,8 @@ export function SiteFooter() {
             title="Shop"
             links={[
               ["Just listed", "/search?sort=NEWEST"],
-              ["Phones & tablets", "/search?category=PHONES_TABLETS"],
-              ["Fashion", "/search?category=FASHION"],
+              ["Phones & tablets", "/search?category=phones-tablets"],
+              ["Fashion", "/search?category=fashion"],
               ["Your orders", "/orders"],
             ]}
           />

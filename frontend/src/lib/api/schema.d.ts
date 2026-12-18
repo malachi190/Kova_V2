@@ -21,6 +21,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every category, hidden ones too, with its listing count, plus the icons a top-level category can use. */
+        get: operations["tree"];
+        put?: never;
+        /** Add a category (or a subcategory, with parent). Its slug is made from the name and never changes. */
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename, change the icon, hide or show. Hidden: not shown or offered; its listings stay up. */
+        put: operations["update"];
+        post?: never;
+        /** Delete an unused category with no subcategories. Otherwise CATEGORY_IN_USE: hide it instead. */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move one place up or down among its siblings. */
+        post: operations["move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/disputes": {
         parameters: {
             query?: never;
@@ -146,7 +199,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_5"];
+        get: operations["get_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -183,6 +236,23 @@ export interface paths {
         put?: never;
         /** Ask Paystack again for a refund that failed. */
         post: operations["retryRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{id}/unlock-delivery-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** After 5 wrong delivery codes: allow code entry again (check with the buyer first). Audit-logged. */
+        post: operations["unlockDeliveryCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -443,6 +513,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/deliveries/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The order this rider link is for. LINK_NOT_FOUND once delivered or replaced. */
+        get: operations["get_5"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deliveries/{token}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter the buyer's 6-digit code: marks the order delivered. WRONG_CODE / CODE_LOCKED. */
+        post: operations["confirm_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/disputes": {
         parameters: {
             query?: never;
@@ -518,7 +622,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every category with how many listings are for sale in it. */
+        /** The category tree (two levels, hidden ones left out), each with how many listings are for sale in it. */
         get: operations["categories"];
         put?: never;
         post?: never;
@@ -759,6 +863,23 @@ export interface paths {
         get: operations["receipt"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/received": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "I've received it" (for couriers and waybills): marks it delivered and starts the 24h check window. */
+        post: operations["received"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1072,6 +1193,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vendor/orders/{id}/delivery-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** You handed it over yourself: enter the buyer's code to mark it delivered. WRONG_CODE (tries left in the message); 5 wrong codes → CODE_LOCKED. */
+        post: operations["deliveryCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/orders/{id}/rider-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new rider link (the old one stops working). While the order is on its way. */
+        post: operations["riderLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vendor/orders/{id}/ship": {
         parameters: {
             query?: never;
@@ -1081,7 +1236,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark as shipped. Starts the buyer's confirmation window. */
+        /** Mark as shipped: how it travels and the expected delivery date. The response carries the rider link (shipping.riderLinkPath), shown once: send it to your rider so they can enter the buyer's code on handover. */
         post: operations["ship"];
         delete?: never;
         options?: never;
@@ -1196,6 +1351,17 @@ export interface components {
             phone: string;
             state: string;
         };
+        AdminCategoryView: {
+            hidden: boolean;
+            icon?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            listings: number;
+            name: string;
+            slug: string;
+            subcategories: components["schemas"]["AdminCategoryView"][];
+        };
         AdminDisputeView: {
             /** Format: int64 */
             buyerDisputesLost: number;
@@ -1274,23 +1440,67 @@ export interface components {
             password: string;
             phone: string;
         };
+        CategoryRef: {
+            name: string;
+            parentName?: string;
+            parentSlug?: string;
+            slug: string;
+        };
+        CategoryTreeView: {
+            categories: components["schemas"]["AdminCategoryView"][];
+            icons: string[];
+        };
         CategoryView: {
-            /** @enum {string} */
-            code: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
-            label: string;
+            icon: string;
             /** Format: int64 */
             liveListings: number;
+            name: string;
+            slug: string;
+            subcategories: components["schemas"]["SubcategoryView"][];
         };
         CodeSentResponse: {
             /** Format: int64 */
             expiresInSeconds: number;
             message: string;
         };
+        CreateCategoryRequest: {
+            /** @description Top level only; one of the icons listed */
+            icon?: string;
+            name: string;
+            /** @description Slug of a top-level category; none = a new top-level category */
+            parent?: string;
+        };
         CreateProfileRequest: {
             firstName: string;
             lastName: string;
             middleName?: string;
             storeName: string;
+        };
+        DeliveryCodeRequest: {
+            /** @description The buyer's 6-digit code */
+            code: string;
+        };
+        DeliveryInfo: {
+            carrier?: string;
+            /** @description Buyer only, until delivered */
+            code?: string;
+            /**
+             * Format: int32
+             * @description Wrong codes so far (seller and admin)
+             */
+            codeAttempts: number;
+            codeLocked: boolean;
+            /** Format: date-time */
+            deliveredAt?: string;
+            /** @enum {string} */
+            deliveredVia?: "RIDER_LINK" | "SELLER" | "BUYER";
+            /** Format: date-time */
+            expectedBy?: string;
+            /** @enum {string} */
+            method?: "OWN_RIDER" | "COURIER" | "WAYBILL";
+            /** @description Seller only, right after shipping or asking for a new one: the rider link's path (/deliver/<token>). Shown once */
+            riderLinkPath?: string;
+            trackingNumber?: string;
         };
         DeliveryView: {
             address: string;
@@ -1361,10 +1571,10 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            from?: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            from?: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
             reason?: string;
             /** @enum {string} */
-            to: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            to: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
         };
         EvidenceUploadRequest: {
             contentType: string;
@@ -1418,8 +1628,7 @@ export interface components {
             verifiedAt?: string;
         };
         ListingCard: {
-            /** @enum {string} */
-            category: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            category: components["schemas"]["CategoryRef"];
             city: string;
             /** @enum {string} */
             condition: "NEW" | "LIKE_NEW" | "USED";
@@ -1436,8 +1645,7 @@ export interface components {
             title: string;
         };
         ListingDetail: {
-            /** @enum {string} */
-            category: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            category: components["schemas"]["CategoryRef"];
             city: string;
             /** @enum {string} */
             condition: "NEW" | "LIKE_NEW" | "USED";
@@ -1469,11 +1677,8 @@ export interface components {
             nextCursor?: string;
         };
         ListingRequest: {
-            /**
-             * @description Defaults to OTHER
-             * @enum {string}
-             */
-            category?: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            /** @description A category slug from /listings/categories, as specific as the tree goes (a subcategory where there are any). Defaults to other */
+            category?: string;
             city: string;
             /** @enum {string} */
             condition: "NEW" | "LIKE_NEW" | "USED";
@@ -1566,8 +1771,9 @@ export interface components {
             shipBy?: string;
             /** Format: date-time */
             shippedAt?: string;
+            shipping: components["schemas"]["DeliveryInfo"];
             /** @enum {string} */
-            status: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            status: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
             storeName: string;
             title: string;
             /** Format: int64 */
@@ -1681,6 +1887,19 @@ export interface components {
             note: string;
             photoKeys?: string[];
         };
+        RiderView: {
+            buyerFirstName: string;
+            city: string;
+            codeLocked: boolean;
+            /** Format: int32 */
+            quantity: number;
+            ref: string;
+            state: string;
+            /** @enum {string} */
+            status: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            storeName: string;
+            title: string;
+        };
         Run: {
             /** Format: int64 */
             chargedKobo: number;
@@ -1743,8 +1962,19 @@ export interface components {
             toShip: number;
         };
         ShipRequest: {
-            /** @description Courier and tracking number, optional */
+            /** @description Courier or transport company. Required for COURIER */
+            carrier?: string;
+            /**
+             * Format: date
+             * @description Expected delivery date (Lagos), today to 7 days ahead
+             */
+            expectedBy?: string;
+            /** @enum {string} */
+            method?: "OWN_RIDER" | "COURIER" | "WAYBILL";
+            /** @description Anything else for the buyer */
             trackingNote?: string;
+            /** @description Tracking or waybill number. Required for WAYBILL */
+            trackingNumber?: string;
         };
         Statement: {
             items: components["schemas"]["MovementView"][];
@@ -1755,6 +1985,12 @@ export interface components {
             /** Format: uuid */
             id: string;
             name: string;
+        };
+        SubcategoryView: {
+            /** Format: int64 */
+            liveListings: number;
+            name: string;
+            slug: string;
         };
         TokenResponse: {
             accessToken: string;
@@ -1768,6 +2004,11 @@ export interface components {
         UnreadCount: {
             /** Format: int64 */
             unread: number;
+        };
+        UpdateCategoryRequest: {
+            hidden: boolean;
+            icon?: string;
+            name: string;
         };
         UpdateProfileRequest: {
             firstName?: string;
@@ -1853,6 +2094,118 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["Page"];
                 };
+            };
+        };
+    };
+    tree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CategoryTreeView"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminCategoryView"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminCategoryView"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    move: {
+        parameters: {
+            query: {
+                direction: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -1974,7 +2327,7 @@ export interface operations {
     list_3: {
         parameters: {
             query?: {
-                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
+                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
                 q?: string | null;
                 cursor?: string | null;
                 limit?: number;
@@ -2016,7 +2369,7 @@ export interface operations {
             };
         };
     };
-    get_5: {
+    get_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -2065,6 +2418,28 @@ export interface operations {
         };
     };
     retryRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminOrderView"];
+                };
+            };
+        };
+    };
+    unlockDeliveryCode: {
         parameters: {
             query?: never;
             header?: never;
@@ -2436,6 +2811,54 @@ export interface operations {
             };
         };
     };
+    get_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiderView"];
+                };
+            };
+        };
+    };
+    confirm_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiderView"];
+                };
+            };
+        };
+    };
     mine_2: {
         parameters: {
             query?: never;
@@ -2573,7 +2996,8 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string | null;
-                category?: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER" | null;
+                /** @description A category slug; a top-level one includes its subcategories */
+                category?: string | null;
                 minPriceKobo?: number | null;
                 maxPriceKobo?: number | null;
                 condition?: "NEW" | "LIKE_NEW" | "USED" | null;
@@ -2904,6 +3328,28 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
+                };
+            };
+        };
+    };
+    received: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
                 };
             };
         };
@@ -3323,7 +3769,7 @@ export interface operations {
     list: {
         parameters: {
             query?: {
-                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
+                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
                 q?: string | null;
                 cursor?: string | null;
                 limit?: number;
@@ -3379,6 +3825,54 @@ export interface operations {
                 "application/json": components["schemas"]["RequiredReasonRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    deliveryCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    riderLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

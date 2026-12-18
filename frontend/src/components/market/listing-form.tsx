@@ -6,7 +6,7 @@ import { ErrorAlert, Field, SubmitButton, formValues } from "@/components/form";
 import { Label } from "@/components/ui/label";
 import { Select, Textarea } from "@/components/ui/textarea";
 import { describe } from "@/lib/api/client";
-import { CATEGORIES } from "@/lib/categories";
+import { useCategories } from "@/lib/api/catalog";
 import { NIGERIAN_STATES, conditionLabel, type Schemas } from "@/lib/format";
 
 type Request = Schemas["ListingRequest"];
@@ -24,10 +24,17 @@ export function ListingForm({
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [saved, setSaved] = useState(false);
+  const tree = useCategories();
+  const current = initial?.category;
+  // The listing's own category stays selectable even if it was since hidden or given subcategories.
+  const currentListed = !current || (tree.data ?? []).some((c) =>
+    c.subcategories.length ? c.subcategories.some((s) => s.slug === current.slug) : c.slug === current.slug,
+  );
 
   async function submit(e: React.FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const v = formValues(e.currentTarget);
+    if (!v.category) return setError("Choose a category first.");
     setBusy(true);
     setError(null);
     setSaved(false);
@@ -38,7 +45,7 @@ export function ListingForm({
       stock: Number(v.stock),
       deliveryDays: Number(v.deliveryDays),
       condition: v.condition as Request["condition"],
-      category: v.category as NonNullable<Request["category"]>,
+      category: v.category,
       city: v.city,
       state: v.state,
     });
@@ -54,15 +61,29 @@ export function ListingForm({
         <Label htmlFor="category" className="text-sm font-semibold">
           Category
         </Label>
-        <Select id="category" name="category" required defaultValue={initial?.category ?? ""}>
+        {/* Re-mounts once the tree arrives, so the saved choice is selected. */}
+        <Select id="category" name="category" required defaultValue={current?.slug ?? ""} key={tree.data ? "ready" : "loading"} disabled={!tree.data}>
           <option value="" disabled>
-            Choose a category
+            {tree.isError ? "Categories didn't load. Refresh the page" : tree.data ? "Choose the closest match" : "Loading categories…"}
           </option>
-          {CATEGORIES.map((c) => (
-            <option key={c.code} value={c.code}>
-              {c.label}
-            </option>
-          ))}
+          {current && !currentListed ? (
+            <option value={current.slug}>{current.parentName ? `${current.parentName} › ${current.name}` : current.name} (current)</option>
+          ) : null}
+          {(tree.data ?? []).map((c) =>
+            c.subcategories.length ? (
+              <optgroup key={c.slug} label={c.name}>
+                {c.subcategories.map((s) => (
+                  <option key={s.slug} value={s.slug}>
+                    {s.name}
+                  </option>
+                ))}
+              </optgroup>
+            ) : (
+              <option key={c.slug} value={c.slug}>
+                {c.name}
+              </option>
+            ),
+          )}
         </Select>
       </div>
       <div className="grid gap-2">

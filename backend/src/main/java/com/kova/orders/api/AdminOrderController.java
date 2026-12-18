@@ -3,6 +3,7 @@ package com.kova.orders.api;
 import com.kova.orders.api.OrderDtos.AdminOrderView;
 import com.kova.orders.api.OrderDtos.OrderList;
 import com.kova.orders.api.OrderDtos.RequiredReasonRequest;
+import com.kova.orders.application.DeliveryService;
 import com.kova.orders.application.OrderAdminService;
 import com.kova.orders.domain.Order;
 import com.kova.orders.domain.OrderStatus;
@@ -36,7 +37,10 @@ class AdminOrderController {
     private final UserDirectory users;
     private final OrderLists lists;
 
-    AdminOrderController(OrderAdminService admin, OrderViews views, UserDirectory users, OrderLists lists) {
+    private final DeliveryService delivery;
+
+    AdminOrderController(OrderAdminService admin, OrderViews views, UserDirectory users, OrderLists lists, DeliveryService delivery) {
+        this.delivery = delivery;
         this.lists = lists;
         this.admin = admin;
         this.views = views;
@@ -51,13 +55,13 @@ class AdminOrderController {
                    @RequestParam(required = false) @Nullable String cursor,
                    @RequestParam(defaultValue = "50") int limit) {
         OrderLists.Page page = lists.admin(status == null ? List.of() : status, q, cursor, limit);
-        return new OrderPage(views.many(page.items(), false), page.nextCursor());
+        return new OrderPage(views.many(page.items(), OrderViews.Viewer.ADMIN), page.nextCursor());
     }
 
     @GetMapping("/held-payments")
     @Operation(summary = "Payments whose amount did not match the order. They need a decision.")
     OrderList heldPayments() {
-        return new OrderList(views.many(admin.heldPayments(), false));
+        return new OrderList(views.many(admin.heldPayments(), OrderViews.Viewer.ADMIN));
     }
 
     @GetMapping("/{id}")
@@ -77,8 +81,14 @@ class AdminOrderController {
         return adminView(admin.retryRefund(id, CurrentUser.id()));
     }
 
+    @PostMapping("/{id}/unlock-delivery-code")
+    @Operation(summary = "After 5 wrong delivery codes: allow code entry again (check with the buyer first). Audit-logged.")
+    AdminOrderView unlockDeliveryCode(@PathVariable UUID id) {
+        return adminView(delivery.unlockCode(id, CurrentUser.id()));
+    }
+
     private AdminOrderView adminView(Order o) {
-        return new AdminOrderView(views.one(o, false), o.buyerId(),
+        return new AdminOrderView(views.one(o, OrderViews.Viewer.ADMIN), o.buyerId(),
                 users.find(o.buyerId()).map(UserDirectory.UserSummary::email).orElse(null), null, o.paidAmount(), o.paystackFee(),
                 o.paymentFlag() == null ? null : o.paymentFlag().name(),
                 admin.history(o.id()).stream().map(OrderDtos::event).toList());

@@ -23,10 +23,17 @@ export function subscribe(listener: (s: Session | null) => void) {
   return () => listeners.delete(listener);
 }
 
-/** One refresh at a time: parallel 401s share it, so the refresh token is never used twice. */
+/**
+ * One refresh at a time, so the refresh token is never used twice (the API treats reuse as theft and
+ * signs the session out). Inside a tab, parallel 401s share one refresh; across tabs of the same browser,
+ * which share the cookie, a Web Lock makes them take turns: the second tab sends the cookie the first
+ * one just rotated.
+ */
 export function refreshSession(): Promise<Session | null> {
-  refreshing ??= fetch("/api/auth/refresh", { method: "POST" })
-    .then(async (res) => (res.ok ? ((await res.json()) as Session) : null))
+  refreshing ??= withRefreshLock(async () => {
+    const res = await fetch("/api/auth/refresh", { method: "POST" });
+    return res.ok ? ((await res.json()) as Session) : null;
+  })
     .catch(() => null)
     .then((s) => {
       setSession(s);
@@ -36,6 +43,16 @@ export function refreshSession(): Promise<Session | null> {
       refreshing = null;
     });
   return refreshing;
+}
+
+/** Runs `fn` while holding a lock shared by every tab of this site (if the browser has Web Locks). */
+async function withRefreshLock(fn: () => Promise<Session | null>): Promise<Session | null> {
+  if (typeof navigator === "undefined" || !navigator.locks) return fn();
+  let result: Session | null = null;
+  await navigator.locks.request("kova-refresh", async () => {
+    result = await fn();
+  });
+  return result;
 }
 
 /** True if the token expires within the next 30 seconds. */

@@ -31,6 +31,8 @@ kova:
       bank-set:   { capacity: 10000, period: 1m }
       checkout:   { capacity: 10000, period: 1m }
       withdraw:   { capacity: 10000, period: 1m }
+      delivery-link: { capacity: 10000, period: 1m }
+      delivery-code: { capacity: 10000, period: 1m }
       test-tight: { capacity: 2, period: 1h }
   jobs:
     enabled: false                # tests run the job logic directly, after moving timestamps

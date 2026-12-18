@@ -37,6 +37,7 @@ class ActivityListeners {
             OrderEvents.PAID, OrderEvents.PAYMENT_FLAGGED, OrderEvents.SHIPPED, OrderEvents.SHIP_OVERDUE,
             OrderEvents.COMPLETED, OrderEvents.EXPIRED, OrderEvents.REFUND_REQUESTED, OrderEvents.REFUNDED,
             OrderEvents.REFUND_FAILED, OrderEvents.SHIP_REMINDER, OrderEvents.CONFIRM_REMINDER,
+            OrderEvents.DELIVERED, OrderEvents.CHECK_REMINDER, OrderEvents.DELIVERY_CODE_LOCKED,
             WalletEvents.WITHDRAWAL_SUCCEEDED, WalletEvents.WITHDRAWAL_FAILED, WalletEvents.WITHDRAWAL_REJECTED,
             WalletEvents.WITHDRAWAL_REVERSED, WalletEvents.WITHDRAWAL_AWAITING_APPROVAL,
             DisputeEvents.OPENED, DisputeEvents.RESPONDED, DisputeEvents.ESCALATED, DisputeEvents.RESOLVED,

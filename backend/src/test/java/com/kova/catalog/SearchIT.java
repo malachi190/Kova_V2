@@ -33,15 +33,18 @@ class SearchIT extends IntegrationTest {
     @Test
     void searchesWordsWithFiltersSortsAndTypos() {
         Seller seller = seller();
-        liveListing(seller, body("Samsung Galaxy A54 " + word, "PHONES_TABLETS", 210_000, "Lagos", "USED"));
-        liveListing(seller, body("iPhone 13 Pro " + word, "PHONES_TABLETS", 450_000, "Abuja", "LIKE_NEW"));
-        liveListing(seller, body("Leather sofa " + word, "HOME", 380_000, "Lagos", "NEW"));
-        String draft = api.post("/api/v1/vendor/listings", body("Draft iPhone " + word, "PHONES_TABLETS", 1_000, "Lagos", "NEW"),
+        liveListing(seller, body("Samsung Galaxy A54 " + word, "mobile-phones", 210_000, "Lagos", "USED"));
+        liveListing(seller, body("iPhone 13 Pro " + word, "tablets", 450_000, "Abuja", "LIKE_NEW"));
+        liveListing(seller, body("Leather sofa " + word, "furniture", 380_000, "Lagos", "NEW"));
+        String draft = api.post("/api/v1/vendor/listings", body("Draft iPhone " + word, "mobile-phones", 1_000, "Lagos", "NEW"),
                 seller.token()).text("id");
 
         assertThat(titles("q=" + word)).hasSize(3).noneMatch(t -> t.startsWith("Draft"));
-        assertThat(titles("q=" + word + "&category=PHONES_TABLETS&sort=PRICE_LOW"))
+        // A top-level category includes its subcategories; a subcategory only itself.
+        assertThat(titles("q=" + word + "&category=phones-tablets&sort=PRICE_LOW"))
                 .containsExactly("Samsung Galaxy A54 " + word, "iPhone 13 Pro " + word);
+        assertThat(titles("q=" + word + "&category=tablets")).containsExactly("iPhone 13 Pro " + word);
+        assertThat(titles("q=" + word + "&category=no-such-category")).isEmpty();
         assertThat(titles("q=" + word + "&sort=PRICE_HIGH").getFirst()).startsWith("iPhone");
         assertThat(titles("q=" + word + "&state=Lagos&condition=NEW")).containsExactly("Leather sofa " + word);
         assertThat(titles("q=" + word + "&minPriceKobo=30000000&maxPriceKobo=40000000")).containsExactly("Leather sofa " + word);
@@ -53,9 +56,11 @@ class SearchIT extends IntegrationTest {
         JsonNode page = api.get("/api/v1/listings/search?q=" + word + "&limit=2", null).body();
         assertThat(page.get("total").asLong()).isEqualTo(3);
         assertThat(page.get("nextCursor").isNull()).isFalse();
-        assertThat(page.get("items").get(0).get("category").asString()).isNotBlank();
+        JsonNode samsung = api.get("/api/v1/listings/search?q=samsung " + word, null).body().get("items").get(0);
+        assertThat(samsung.get("category").get("name").asString()).isEqualTo("Mobile phones");
+        assertThat(samsung.get("category").get("parentName").asString()).isEqualTo("Phones & tablets");
         assertThat(api.get("/api/v1/listings/search?q=" + "x".repeat(101), null).code()).isEqualTo("QUERY_TOO_LONG");
-        assertThat(api.get("/api/v1/vendor/listings/" + draft, seller.token()).body().get("category").asString()).isEqualTo("PHONES_TABLETS");
+        assertThat(api.get("/api/v1/vendor/listings/" + draft, seller.token()).body().get("category").get("slug").asString()).isEqualTo("mobile-phones");
     }
 
     /** Every listing exactly once, in order, however the results are sorted; no page limit. */
@@ -64,10 +69,10 @@ class SearchIT extends IntegrationTest {
         Seller seller = seller();
         long[] prices = {30_000, 10_000, 50_000, 20_000, 40_000};
         for (int i = 0; i < prices.length; i++) {
-            liveListing(seller, body("Item " + i + " " + word, "ELECTRONICS", prices[i], "Lagos", "NEW"));
+            liveListing(seller, body("Item " + i + " " + word, "tvs", prices[i], "Lagos", "NEW"));
         }
         // One listing sells out: it must come after all available ones.
-        Map<String, Object> lastOne = body("Last one " + word, "ELECTRONICS", 1_000, "Lagos", "NEW");
+        Map<String, Object> lastOne = body("Last one " + word, "tvs", 1_000, "Lagos", "NEW");
         lastOne.put("stock", 1);
         String soldOut = liveListing(seller, lastOne);
         Buyer buyer = buyer();
@@ -95,8 +100,8 @@ class SearchIT extends IntegrationTest {
     void aBadOrMismatchedCursorStartsOver() {
         assertThat(api.get("/api/v1/listings/search?cursor=not-a-cursor", null).code()).isEqualTo("BAD_CURSOR");
         Seller seller = seller();
-        liveListing(seller, body("A " + word, "OTHER", 1_000, "Lagos", "NEW"));
-        liveListing(seller, body("B " + word, "OTHER", 2_000, "Lagos", "NEW"));
+        liveListing(seller, body("A " + word, "other", 1_000, "Lagos", "NEW"));
+        liveListing(seller, body("B " + word, "other", 2_000, "Lagos", "NEW"));
         String next = api.get("/api/v1/listings/search?q=" + word + "&sort=NEWEST&limit=1", null).text("nextCursor");
         assertThat(api.get("/api/v1/listings/search?q=" + word + "&sort=PRICE_LOW&cursor=" + next, null).code()).isEqualTo("BAD_CURSOR");
     }
@@ -122,17 +127,25 @@ class SearchIT extends IntegrationTest {
     void categoriesCountListingsForSale() {
         JsonNode before = api.get("/api/v1/listings/categories", null).body();
         Seller seller = seller();
-        liveListing(seller, body("Baby stroller " + word, "BABY_KIDS", 60_000, "Lagos", "USED"));
+        liveListing(seller, body("Baby stroller " + word, "strollers-car-seats", 60_000, "Lagos", "USED"));
         JsonNode after = api.get("/api/v1/listings/categories", null).body();
-        assertThat(after.size()).isEqualTo(12);
-        assertThat(count(after, "BABY_KIDS") - count(before, "BABY_KIDS")).isEqualTo(1);
-        assertThat(after.get(0).get("label").asString()).isEqualTo("Phones & tablets");
+        // A top-level count includes its subcategories.
+        assertThat(count(after, "baby-kids") - count(before, "baby-kids")).isEqualTo(1);
+        JsonNode baby = find(after, "baby-kids");
+        assertThat(count(baby.get("subcategories"), "strollers-car-seats") - count(find(before, "baby-kids").get("subcategories"), "strollers-car-seats"))
+                .isEqualTo(1);
+        assertThat(baby.get("icon").asString()).isEqualTo("baby");
+        assertThat(after.get(0).get("name").asString()).isEqualTo("Phones & tablets");
         // No category given → Other.
         String id = api.post("/api/v1/vendor/listings", listingBody(5_000, 1), seller.token()).text("id");
-        assertThat(api.get("/api/v1/vendor/listings/" + id, seller.token()).body().get("category").asString()).isEqualTo("OTHER");
+        assertThat(api.get("/api/v1/vendor/listings/" + id, seller.token()).body().get("category").get("slug").asString()).isEqualTo("other");
     }
 
-    static long count(JsonNode categories, String code) {
-        return categories.valueStream().filter(c -> c.get("code").asString().equals(code)).findFirst().orElseThrow().get("liveListings").asLong();
+    static JsonNode find(JsonNode categories, String slug) {
+        return categories.valueStream().filter(c -> c.get("slug").asString().equals(slug)).findFirst().orElseThrow();
+    }
+
+    static long count(JsonNode categories, String slug) {
+        return find(categories, slug).get("liveListings").asLong();
     }
 }

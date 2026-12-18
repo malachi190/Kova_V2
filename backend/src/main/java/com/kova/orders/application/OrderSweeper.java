@@ -82,15 +82,19 @@ public class OrderSweeper {
                         Actor.SYSTEM, true));
     }
 
-    /** SHIPPED past auto_release_at with no dispute → COMPLETED, escrow released. */
+    /**
+     * Money releases (SYSTEM.md §9.4): DELIVERED past its 24h check window, or SHIPPED and never confirmed past
+     * expected date + 3 days. No dispute in either case (a dispute moves the order out of these states).
+     */
     public int autoRelease() {
         Instant now = clock.instant();
         return each(orders.dueAutoRelease(now, BATCH),
-                o -> o.status() == OrderStatus.SHIPPED && !o.autoReleaseAt().isAfter(now),
-                o -> orderService.complete(o, "Released automatically after the confirmation window", Actor.SYSTEM));
+                o -> (o.status() == OrderStatus.SHIPPED || o.status() == OrderStatus.DELIVERED) && !o.autoReleaseAt().isAfter(now),
+                o -> orderService.complete(o, o.status() == OrderStatus.DELIVERED
+                        ? "Released after the 24h check window" : "Released: delivery wasn't confirmed and no problem was reported", Actor.SYSTEM));
     }
 
-    /** "Ship soon" to sellers and "confirm or dispute" to buyers, 24 h before the deadline. Once each. */
+    /** "Ship soon" to sellers; "got it?" to buyers on the expected date; "accept or report" near the check window's end. Once each. */
     public int sendReminders() {
         Instant now = clock.instant();
         Instant soon = now.plus(props.reminderBefore());
@@ -100,13 +104,19 @@ public class OrderSweeper {
                     o.shipReminderSent(now);
                     orderService.publish(OrderEvents.SHIP_REMINDER, o, null);
                 });
-        int confirm = each(orders.dueConfirmReminder(now, soon, BATCH),
+        int confirm = each(orders.dueConfirmReminder(now, BATCH),
                 o -> o.status() == OrderStatus.SHIPPED && o.confirmReminderAt() == null,
                 o -> {
                     o.confirmReminderSent(now);
                     orderService.publish(OrderEvents.CONFIRM_REMINDER, o, null);
                 });
-        return ship + confirm;
+        int check = each(orders.dueCheckReminder(now, now.plus(props.checkReminderBefore()), BATCH),
+                o -> o.status() == OrderStatus.DELIVERED && o.checkReminderAt() == null,
+                o -> {
+                    o.checkReminderSent(now);
+                    orderService.publish(OrderEvents.CHECK_REMINDER, o, null);
+                });
+        return ship + confirm + check;
     }
 
     /** Refunds still pending after a while: ask Paystack (webhooks can be lost, and never reach a laptop). */

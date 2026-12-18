@@ -50,6 +50,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/api/v1/listings", "/api/v1/listings/**").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/v1/payments/paystack/webhook").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/v1/orders/quote").permitAll()
+                        .requestMatchers("/api/v1/deliveries/**").permitAll() // rider link: the token is the key
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/vendor/**").hasRole("VENDOR")
                         // Actuator is for health checks and metrics scraping. Caddy must never proxy /actuator.

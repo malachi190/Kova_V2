@@ -33,6 +33,7 @@ public class ActivityMessages {
 
     static final ZoneId LAGOS = ZoneId.of("Africa/Lagos");
     static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH).withZone(LAGOS);
+    static final DateTimeFormatter DAY = DateTimeFormatter.ofPattern("EEE d MMM", Locale.ENGLISH).withZone(LAGOS);
 
     /** One message to one user. {@code email} = also send it by email (subject = title). */
     public record Message(UUID userId, String kind, String title, String body, String link, boolean email,
@@ -90,9 +91,40 @@ public class ActivityMessages {
                     "The amount we received doesn't match your order, so we've paused it. Our team will sort it out and contact you.",
                     buyerLink, true, "Payment under review", rows, "View your order", null, null));
             case OrderEvents.SHIPPED -> out.add(new Message(o.buyerId(), type, "Your order is on its way",
-                    store + " has shipped " + o.title() + (o.trackingNote() == null ? "." : " (" + o.trackingNote() + ").")
-                            + " When it arrives, confirm delivery. Something wrong? Report it before " + when(o.autoReleaseAt()) + ".",
-                    buyerLink, true, "Shipped", rows(o, "Confirm by", when(o.autoReleaseAt())), "Track your order", null, null));
+                    store + " has shipped " + o.title() + (o.shippedHow() == null ? "" : " " + o.shippedHow()) + ". Expected by "
+                            + day(o.expectedBy()) + ". Your 6-digit delivery code is on your order page: give it to the rider only "
+                            + "once the item is in your hands. Kova will never ask you for it. Collecting it yourself? "
+                            + "Tap \"I've received it\" on your order.",
+                    buyerLink, true, "Shipped", rows(o, "Expected by", day(o.expectedBy())), "See your delivery code", null, null));
+            case OrderEvents.DELIVERED -> {
+                out.add(new Message(o.buyerId(), type, "Delivered: you have 24 hours to check it",
+                        "Check " + o.title() + ". Happy with it? Accept it and the seller gets paid. Something wrong? "
+                                + "Report it before " + when(o.autoReleaseAt()) + ". After that, the payment goes to the seller.",
+                        buyerLink, true, "Delivered", rows(o, "Report a problem by", when(o.autoReleaseAt())), "Accept or report a problem", null, null));
+                if (seller != null) {
+                    out.add(new Message(seller, type, "Delivered: " + o.title(),
+                            "Delivery is confirmed. The buyer has 24 hours to check the item. If they're happy or don't report "
+                                    + "a problem, " + o.price() + " goes to your wallet on " + when(o.autoReleaseAt()) + ".",
+                            sellerLink, false, "Delivered", rows(o, "Releases", when(o.autoReleaseAt())), "View order", null, null));
+                }
+            }
+            case OrderEvents.CHECK_REMINDER -> out.add(new Message(o.buyerId(), type, "A few hours left to check your order",
+                    "If " + o.title() + " is as described, accept it. If not, report a problem before " + when(o.autoReleaseAt())
+                            + ". After that, the payment goes to the seller.",
+                    buyerLink, true, "Action needed", rows(o, "Report a problem by", when(o.autoReleaseAt())), "Accept or report a problem", null, null));
+            case OrderEvents.DELIVERY_CODE_LOCKED -> {
+                out.add(new Message(o.buyerId(), type, "Wrong delivery codes were entered for your order",
+                        "Someone entered the wrong delivery code 5 times for order " + o.ref() + ", so code entry is locked. "
+                                + "If you have the item, tap \"I've received it\" on your order. Never share your code before the "
+                                + "item is in your hands. Something not right? Contact Kova support.",
+                        buyerLink, true, "Security", rows, "View your order", null, null));
+                if (seller != null) {
+                    out.add(new Message(seller, type, "Delivery code locked: " + o.title(),
+                            "The wrong delivery code was entered 5 times, so code entry is locked for order " + o.ref()
+                                    + ". The buyer can still confirm delivery themselves, or Kova support can unlock it.",
+                            sellerLink, true, "Code locked", rows, "View order", null, null));
+                }
+            }
             case OrderEvents.SHIP_OVERDUE -> {
                 if (seller != null) {
                     out.add(new Message(seller, type, "Ship today or the order is refunded",
@@ -142,10 +174,10 @@ public class ActivityMessages {
                             rows(o, "Ship by", when(o.shipBy())), "Ship this order", null, null));
                 }
             }
-            case OrderEvents.CONFIRM_REMINDER -> out.add(new Message(o.buyerId(), type, "Did your order arrive?",
-                    "If " + o.title() + " arrived as described, confirm delivery. If not, report a problem before "
-                            + when(o.autoReleaseAt()) + ", when the money goes to the seller.",
-                    buyerLink, true, "Action needed", rows(o, "Confirm by", when(o.autoReleaseAt())), "Confirm or report a problem", null, null));
+            case OrderEvents.CONFIRM_REMINDER -> out.add(new Message(o.buyerId(), type, "Has your order arrived?",
+                    o.title() + " was expected by " + day(o.expectedBy()) + ". Got it? Tap \"I've received it\". Not yet? "
+                            + "Report it before " + when(o.autoReleaseAt()) + ", when the payment goes to the seller.",
+                    buyerLink, true, "Action needed", rows(o, "Report by", when(o.autoReleaseAt())), "Update your order", null, null));
             case DisputeEvents.OPENED -> {
                 if (seller != null) {
                     out.add(new Message(seller, type, "A buyer reported a problem",
@@ -245,6 +277,11 @@ public class ActivityMessages {
     private static String reason(JsonNode p, OrderSummary o) {
         String r = p.path("reason").asString(o.closeReason() == null ? "" : o.closeReason());
         return r.isBlank() ? "cancelled" : Character.toLowerCase(r.charAt(0)) + r.substring(1);
+    }
+
+    /** A date without the time, e.g. "Mon 21 Dec"; "soon" if unknown. */
+    static String day(@Nullable Instant t) {
+        return t == null ? "soon" : DAY.format(t);
     }
 
     static String when(@Nullable Instant t) {

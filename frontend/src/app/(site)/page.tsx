@@ -5,7 +5,8 @@ import { Empty } from "@/components/market/bits";
 import { ListingCard, ListingGridSkeleton } from "@/components/market/listing-card";
 import { ListingFeed } from "@/components/market/listing-feed";
 import { SearchBar } from "@/components/market/search-bar";
-import { CATEGORIES } from "@/lib/categories";
+import { CategoryIcon } from "@/components/market/category-icon";
+import { tintAt, type Category } from "@/lib/categories";
 import { categories, latestListings, search } from "@/lib/server/public-api";
 
 const tries = ["iPhone", "Sneakers", "Laptop", "Fridge", "PS5", "Baby stroller"];
@@ -51,7 +52,7 @@ export default function Home() {
           <h2 id="categories" className="sr-only">
             Categories
           </h2>
-          <Suspense fallback={<CategoryTiles counts={null} />}>
+          <Suspense fallback={<CategoryTiles tree={null} />}>
             <CategoriesWithCounts />
           </Suspense>
         </section>
@@ -86,23 +87,35 @@ function SectionHead({ id, title, href, count }: { id?: string; title: string; h
 }
 
 async function CategoriesWithCounts() {
-  const list = await categories();
-  return <CategoryTiles counts={list ? Object.fromEntries(list.map((c) => [c.code, c.liveListings])) : null} />;
+  return <CategoryTiles tree={await categories()} />;
 }
 
-function CategoryTiles({ counts }: { counts: Record<string, number> | null }) {
+/** One tile per top-level category; null = still loading (or the API is down): placeholder tiles. */
+function CategoryTiles({ tree }: { tree: Category[] | null }) {
+  if (!tree) {
+    return (
+      <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 sm:gap-3" aria-hidden>
+        {Array.from({ length: 12 }, (_, i) => (
+          <li key={i} className="grid justify-items-center gap-2 p-3">
+            <span className="size-14 animate-pulse rounded-2xl bg-muted sm:size-16" />
+            <span className="h-3.5 w-20 animate-pulse rounded bg-muted" />
+          </li>
+        ))}
+      </ul>
+    );
+  }
   return (
     <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 sm:gap-3">
-      {CATEGORIES.map((c) => (
-        <li key={c.code}>
-          <Link href={`/search?category=${c.code}`} className="group grid h-full justify-items-center gap-2 rounded-2xl p-3 text-center transition-colors hover:bg-muted">
-            <span className={`grid size-14 place-items-center rounded-2xl transition-transform group-hover:-translate-y-0.5 sm:size-16 ${c.tint}`}>
-              <c.icon className="size-7" aria-hidden />
-            </span>
-            <span className="text-[13px] leading-tight font-semibold sm:text-sm">{c.label}</span>
-            <span className="text-xs text-muted-foreground">{counts ? `${(counts[c.code] ?? 0).toLocaleString()} ads` : " "}</span>
-          </Link>
-        </li>
+      {tree.map((c, i) => (
+          <li key={c.slug}>
+            <Link href={`/search?category=${c.slug}`} className="group grid h-full justify-items-center gap-2 rounded-2xl p-3 text-center transition-colors hover:bg-muted">
+              <span className={`grid size-14 place-items-center rounded-2xl transition-transform group-hover:-translate-y-0.5 sm:size-16 ${tintAt(i)}`}>
+                <CategoryIcon icon={c.icon} className="size-7" />
+              </span>
+              <span className="text-[13px] leading-tight font-semibold sm:text-sm">{c.name}</span>
+              <span className="text-xs text-muted-foreground">{`${c.liveListings.toLocaleString()} ads`}</span>
+            </Link>
+          </li>
       ))}
     </ul>
   );
@@ -123,13 +136,13 @@ async function Latest() {
 /** A row for each of the three busiest categories. */
 async function Shelves() {
   const list = await categories();
-  const top = (list ?? []).filter((c) => c.liveListings > 0 && c.code !== "OTHER").sort((a, b) => b.liveListings - a.liveListings).slice(0, 3);
-  const shelves = await Promise.all(top.map(async (c) => ({ c, page: await search({ category: c.code, sort: "NEWEST", limit: "6" }) })));
+  const top = (list ?? []).filter((c) => c.liveListings > 0 && c.slug !== "other").sort((a, b) => b.liveListings - a.liveListings).slice(0, 3);
+  const shelves = await Promise.all(top.map(async (c) => ({ c, page: await search({ category: c.slug, sort: "NEWEST", limit: "6" }) })));
   return shelves
     .filter((s) => s.page?.items.length)
     .map(({ c, page }) => (
-      <section key={c.code} aria-labelledby={`shelf-${c.code}`} className="grid gap-5">
-        <SectionHead id={`shelf-${c.code}`} title={c.label} href={`/search?category=${c.code}`} count={c.liveListings} />
+      <section key={c.slug} aria-labelledby={`shelf-${c.slug}`} className="grid gap-5">
+        <SectionHead id={`shelf-${c.slug}`} title={c.name} href={`/search?category=${c.slug}`} count={c.liveListings} />
         <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-6">
           {page!.items.map((l) => (
             <ListingCard key={l.id} listing={l} />

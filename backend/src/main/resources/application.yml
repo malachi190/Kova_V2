@@ -105,11 +105,16 @@ kova:
       bank-set:   { capacity: 5,  period: 1h }
       checkout:   { capacity: 20, period: 10m }      # orders placed per user
       withdraw:   { capacity: 5,  period: 1h }       # withdrawal requests per seller
+      delivery-link: { capacity: 60, period: 10m }   # rider link views per IP
+      delivery-code: { capacity: 10, period: 10m }   # rider code attempts per IP (also 5 wrong per order)
   orders:                                         # timers and limits (SYSTEM.md §7, §9.2, §11.2)
     checkout-ttl: 30m
     grace: 24h
-    release-after: 48h
-    reminder-before: 24h
+    check-window: 24h                              # after delivery is proven, before money releases (§9.4)
+    unconfirmed-release: 3d                        # shipped, never confirmed: release this long after the expected date
+    max-transit: 7d                                # furthest expected delivery date a seller can give
+    reminder-before: 24h                           # "ship soon" to sellers
+    check-reminder-before: 4h                      # "accept or report" to buyers
     refund-check-after: 10m
     new-vendor-max-order: 10000000                # kobo: ₦100,000
     new-vendor-max-exposure: 30000000             # kobo: ₦300,000

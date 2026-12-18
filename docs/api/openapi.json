@@ -66,6 +66,38 @@
         "required" : [ "address", "city", "name", "phone", "state" ],
         "type" : "object"
       },
+      "AdminCategoryView" : {
+        "properties" : {
+          "hidden" : {
+            "type" : "boolean"
+          },
+          "icon" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "listings" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "subcategories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminCategoryView"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "hidden", "id", "listings", "name", "slug", "subcategories" ],
+        "type" : "object"
+      },
       "AdminDisputeView" : {
         "properties" : {
           "buyerDisputesLost" : {
@@ -289,21 +321,65 @@
         "required" : [ "password", "phone" ],
         "type" : "object"
       },
-      "CategoryView" : {
+      "CategoryRef" : {
         "properties" : {
-          "code" : {
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
+          "name" : {
             "type" : "string"
           },
-          "label" : {
+          "parentName" : {
+            "type" : "string"
+          },
+          "parentSlug" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "slug" ],
+        "type" : "object"
+      },
+      "CategoryTreeView" : {
+        "properties" : {
+          "categories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminCategoryView"
+            },
+            "type" : "array"
+          },
+          "icons" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "categories", "icons" ],
+        "type" : "object"
+      },
+      "CategoryView" : {
+        "properties" : {
+          "icon" : {
             "type" : "string"
           },
           "liveListings" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "subcategories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SubcategoryView"
+            },
+            "type" : "array"
           }
         },
-        "required" : [ "code", "label", "liveListings" ],
+        "required" : [ "icon", "liveListings", "name", "slug", "subcategories" ],
         "type" : "object"
       },
       "CodeSentResponse" : {
@@ -317,6 +393,25 @@
           }
         },
         "required" : [ "expiresInSeconds", "message" ],
+        "type" : "object"
+      },
+      "CreateCategoryRequest" : {
+        "properties" : {
+          "icon" : {
+            "description" : "Top level only; one of the icons listed",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 40,
+            "minLength" : 2,
+            "type" : "string"
+          },
+          "parent" : {
+            "description" : "Slug of a top-level category; none = a new top-level category",
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
         "type" : "object"
       },
       "CreateProfileRequest" : {
@@ -346,6 +441,62 @@
           }
         },
         "required" : [ "firstName", "lastName", "storeName" ],
+        "type" : "object"
+      },
+      "DeliveryCodeRequest" : {
+        "properties" : {
+          "code" : {
+            "description" : "The buyer's 6-digit code",
+            "minLength" : 1,
+            "pattern" : "\\s*\\d{6}\\s*",
+            "type" : "string"
+          }
+        },
+        "required" : [ "code" ],
+        "type" : "object"
+      },
+      "DeliveryInfo" : {
+        "properties" : {
+          "carrier" : {
+            "type" : "string"
+          },
+          "code" : {
+            "description" : "Buyer only, until delivered",
+            "type" : "string"
+          },
+          "codeAttempts" : {
+            "description" : "Wrong codes so far (seller and admin)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "codeLocked" : {
+            "type" : "boolean"
+          },
+          "deliveredAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "deliveredVia" : {
+            "enum" : [ "RIDER_LINK", "SELLER", "BUYER" ],
+            "type" : "string"
+          },
+          "expectedBy" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "OWN_RIDER", "COURIER", "WAYBILL" ],
+            "type" : "string"
+          },
+          "riderLinkPath" : {
+            "description" : "Seller only, right after shipping or asking for a new one: the rider link's path (/deliver/<token>). Shown once",
+            "type" : "string"
+          },
+          "trackingNumber" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "codeAttempts", "codeLocked" ],
         "type" : "object"
       },
       "DeliveryView" : {
@@ -519,14 +670,14 @@
             "type" : "string"
           },
           "from" : {
-            "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
+            "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DELIVERED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
             "type" : "string"
           },
           "reason" : {
             "type" : "string"
           },
           "to" : {
-            "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
+            "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DELIVERED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
             "type" : "string"
           }
         },
@@ -661,8 +812,7 @@
       "ListingCard" : {
         "properties" : {
           "category" : {
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
-            "type" : "string"
+            "$ref" : "#/components/schemas/CategoryRef"
           },
           "city" : {
             "type" : "string"
@@ -703,8 +853,7 @@
       "ListingDetail" : {
         "properties" : {
           "category" : {
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
-            "type" : "string"
+            "$ref" : "#/components/schemas/CategoryRef"
           },
           "city" : {
             "type" : "string"
@@ -786,8 +935,9 @@
       "ListingRequest" : {
         "properties" : {
           "category" : {
-            "description" : "Defaults to OTHER",
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
+            "description" : "A category slug from /listings/categories, as specific as the tree goes (a subcategory where there are any). Defaults to other",
+            "maxLength" : 60,
+            "minLength" : 0,
             "type" : "string"
           },
           "city" : {
@@ -1040,8 +1190,11 @@
             "format" : "date-time",
             "type" : "string"
           },
+          "shipping" : {
+            "$ref" : "#/components/schemas/DeliveryInfo"
+          },
           "status" : {
-            "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
+            "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DELIVERED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
             "type" : "string"
           },
           "storeName" : {
@@ -1066,7 +1219,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "createdAt", "expiresAt", "id", "listingId", "paymentHeld", "priceKobo", "quantity", "ref", "serviceFeeKobo", "status", "storeName", "title", "totalKobo", "unitPriceKobo", "vendorId" ],
+        "required" : [ "createdAt", "expiresAt", "id", "listingId", "paymentHeld", "priceKobo", "quantity", "ref", "serviceFeeKobo", "shipping", "status", "storeName", "title", "totalKobo", "unitPriceKobo", "vendorId" ],
         "type" : "object"
       },
       "Page" : {
@@ -1351,6 +1504,41 @@
         "required" : [ "note" ],
         "type" : "object"
       },
+      "RiderView" : {
+        "properties" : {
+          "buyerFirstName" : {
+            "type" : "string"
+          },
+          "city" : {
+            "type" : "string"
+          },
+          "codeLocked" : {
+            "type" : "boolean"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "ref" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DELIVERED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
+            "type" : "string"
+          },
+          "storeName" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "buyerFirstName", "city", "codeLocked", "quantity", "ref", "state", "status", "storeName", "title" ],
+        "type" : "object"
+      },
       "Run" : {
         "properties" : {
           "chargedKobo" : {
@@ -1501,9 +1689,30 @@
       },
       "ShipRequest" : {
         "properties" : {
+          "carrier" : {
+            "description" : "Courier or transport company. Required for COURIER",
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "expectedBy" : {
+            "description" : "Expected delivery date (Lagos), today to 7 days ahead",
+            "format" : "date",
+            "type" : "string"
+          },
+          "method" : {
+            "enum" : [ "OWN_RIDER", "COURIER", "WAYBILL" ],
+            "type" : "string"
+          },
           "trackingNote" : {
-            "description" : "Courier and tracking number, optional",
+            "description" : "Anything else for the buyer",
             "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "trackingNumber" : {
+            "description" : "Tracking or waybill number. Required for WAYBILL",
+            "maxLength" : 60,
             "minLength" : 0,
             "type" : "string"
           }
@@ -1539,6 +1748,22 @@
         "required" : [ "completedOrders", "id", "name" ],
         "type" : "object"
       },
+      "SubcategoryView" : {
+        "properties" : {
+          "liveListings" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "liveListings", "name", "slug" ],
+        "type" : "object"
+      },
       "TokenResponse" : {
         "properties" : {
           "accessToken" : {
@@ -1570,6 +1795,23 @@
           }
         },
         "required" : [ "unread" ],
+        "type" : "object"
+      },
+      "UpdateCategoryRequest" : {
+        "properties" : {
+          "hidden" : {
+            "type" : "boolean"
+          },
+          "icon" : {
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 40,
+            "minLength" : 2,
+            "type" : "string"
+          }
+        },
+        "required" : [ "hidden", "name" ],
         "type" : "object"
       },
       "UpdateProfileRequest" : {
@@ -1787,6 +2029,153 @@
         "tags" : [ "Admin" ]
       }
     },
+    "/api/v1/admin/categories" : {
+      "get" : {
+        "operationId" : "tree",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryTreeView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Every category, hidden ones too, with its listing count, plus the icons a top-level category can use.",
+        "tags" : [ "Admin: categories" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateCategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminCategoryView"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Add a category (or a subcategory, with parent). Its slug is made from the name and never changes.",
+        "tags" : [ "Admin: categories" ]
+      }
+    },
+    "/api/v1/admin/categories/{id}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Delete an unused category with no subcategories. Otherwise CATEGORY_IN_USE: hide it instead.",
+        "tags" : [ "Admin: categories" ]
+      },
+      "put" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateCategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminCategoryView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Rename, change the icon, hide or show. Hidden: not shown or offered; its listings stay up.",
+        "tags" : [ "Admin: categories" ]
+      }
+    },
+    "/api/v1/admin/categories/{id}/move" : {
+      "post" : {
+        "operationId" : "move",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "direction",
+          "required" : true,
+          "schema" : {
+            "pattern" : "up|down",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Move one place up or down among its siblings.",
+        "tags" : [ "Admin: categories" ]
+      }
+    },
     "/api/v1/admin/disputes" : {
       "get" : {
         "operationId" : "adminList",
@@ -1979,7 +2368,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
+              "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DELIVERED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
               "type" : "string"
             },
             "type" : [ "array", "null" ]
@@ -2051,7 +2440,7 @@
     },
     "/api/v1/admin/orders/{id}" : {
       "get" : {
-        "operationId" : "get_5",
+        "operationId" : "get_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2148,6 +2537,37 @@
           "bearer" : [ ]
         } ],
         "summary" : "Ask Paystack again for a refund that failed.",
+        "tags" : [ "Admin: orders" ]
+      }
+    },
+    "/api/v1/admin/orders/{id}/unlock-delivery-code" : {
+      "post" : {
+        "operationId" : "unlockDeliveryCode",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminOrderView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "After 5 wrong delivery codes: allow code entry again (check with the buyer first). Audit-logged.",
         "tags" : [ "Admin: orders" ]
       }
     },
@@ -2596,6 +3016,70 @@
         "tags" : [ "Auth" ]
       }
     },
+    "/api/v1/deliveries/{token}" : {
+      "get" : {
+        "operationId" : "get_5",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RiderView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "The order this rider link is for. LINK_NOT_FOUND once delivered or replaced.",
+        "tags" : [ "Deliveries" ]
+      }
+    },
+    "/api/v1/deliveries/{token}/confirm" : {
+      "post" : {
+        "operationId" : "confirm_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "token",
+          "required" : true,
+          "schema" : {
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeliveryCodeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/RiderView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Enter the buyer's 6-digit code: marks the order delivered. WRONG_CODE / CODE_LOCKED.",
+        "tags" : [ "Deliveries" ]
+      }
+    },
     "/api/v1/disputes" : {
       "get" : {
         "operationId" : "mine_2",
@@ -2767,7 +3251,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Every category with how many listings are for sale in it.",
+        "summary" : "The category tree (two levels, hidden ones left out), each with how many listings are for sale in it.",
         "tags" : [ "Listings" ]
       }
     },
@@ -2782,11 +3266,11 @@
             "type" : [ "string", "null" ]
           }
         }, {
+          "description" : "A category slug; a top-level one includes its subcategories",
           "in" : "query",
           "name" : "category",
           "required" : false,
           "schema" : {
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
             "type" : [ "string", "null" ]
           }
         }, {
@@ -3262,6 +3746,34 @@
         } ],
         "summary" : "PDF receipt for a paid order (buyer or seller). Generated on request, not stored.",
         "tags" : [ "Receipts" ]
+      }
+    },
+    "/api/v1/orders/{id}/received" : {
+      "post" : {
+        "operationId" : "received",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "\"I've received it\" (for couriers and waybills): marks it delivered and starts the 24h check window.",
+        "tags" : [ "Orders" ]
       }
     },
     "/api/v1/orders/{id}/verify-payment" : {
@@ -3854,7 +4366,7 @@
           "required" : false,
           "schema" : {
             "items" : {
-              "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
+              "enum" : [ "PENDING_PAYMENT", "PAID", "EXPIRED", "CANCELLED", "SHIP_OVERDUE", "SHIPPED", "DELIVERED", "DISPUTED", "COMPLETED", "REFUNDING", "REFUNDED" ],
               "type" : "string"
             },
             "type" : [ "array", "null" ]
@@ -3965,6 +4477,78 @@
         "tags" : [ "Seller orders" ]
       }
     },
+    "/api/v1/vendor/orders/{id}/delivery-code" : {
+      "post" : {
+        "operationId" : "deliveryCode",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/DeliveryCodeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "You handed it over yourself: enter the buyer's code to mark it delivered. WRONG_CODE (tries left in the message); 5 wrong codes → CODE_LOCKED.",
+        "tags" : [ "Seller orders" ]
+      }
+    },
+    "/api/v1/vendor/orders/{id}/rider-link" : {
+      "post" : {
+        "operationId" : "riderLink",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "A new rider link (the old one stops working). While the order is on its way.",
+        "tags" : [ "Seller orders" ]
+      }
+    },
     "/api/v1/vendor/orders/{id}/ship" : {
       "post" : {
         "operationId" : "ship",
@@ -4001,7 +4585,7 @@
         "security" : [ {
           "bearer" : [ ]
         } ],
-        "summary" : "Mark as shipped. Starts the buyer's confirmation window.",
+        "summary" : "Mark as shipped: how it travels and the expected delivery date. The response carries the rider link (shipping.riderLinkPath), shown once: send it to your rider so they can enter the buyer's code on handover.",
         "tags" : [ "Seller orders" ]
       }
     },
@@ -4205,6 +4789,12 @@
   }, {
     "description" : "The bell: updates about your orders, wallet and disputes.",
     "name" : "Notifications"
+  }, {
+    "description" : "Add, rename, reorder, hide and delete categories. ADMIN only.",
+    "name" : "Admin: categories"
+  }, {
+    "description" : "The rider link: enter the buyer's code on handover. No sign-in.",
+    "name" : "Deliveries"
   }, {
     "description" : "The signed-in user's account.",
     "name" : "Me"

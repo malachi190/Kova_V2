@@ -1,14 +1,43 @@
 "use client";
 
-import { AlertTriangle, ArrowLeft, CreditCard, ExternalLink, History, Mail, MapPin, Receipt, Store } from "lucide-react";
+import { useQueryClient } from "@tanstack/react-query";
+import { AlertTriangle, ArrowLeft, CreditCard, ExternalLink, History, LockKeyholeOpen, Mail, MapPin, Receipt, Store } from "lucide-react";
+import { useState } from "react";
 import Link from "next/link";
 import { Card, Facts, Pill, StatusPill } from "@/components/market/bits";
 import { Photo } from "@/components/market/photo";
 import { PageLoading } from "@/components/require-auth";
-import { buttonVariants } from "@/components/ui/button";
+import { shippedHow } from "@/components/market/delivery";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { useAdminOrder } from "@/lib/api/admin";
-import { describe } from "@/lib/api/client";
+import { api, describe } from "@/lib/api/client";
 import { naira, orderStatus, when } from "@/lib/format";
+
+/** After 5 wrong delivery codes: let the rider or seller try again. Check with the buyer first. */
+function UnlockCode({ id }: { id: string }) {
+  const queryClient = useQueryClient();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  async function unlock() {
+    if (!window.confirm("Unlock code entry? Check with the buyer first that they're expecting the delivery.")) return;
+    setBusy(true);
+    setError(null);
+    const { data, error } = await api.POST("/api/v1/admin/orders/{id}/unlock-delivery-code", { params: { path: { id } } });
+    setBusy(false);
+    if (error || !data) return setError(describe(error));
+    queryClient.setQueryData(["admin", "order", id], data);
+    void queryClient.invalidateQueries({ queryKey: ["admin", "order", id] });
+  }
+  return (
+    <div className="grid gap-2 rounded-2xl bg-destructive/10 p-3">
+      <p className="text-sm text-destructive">Code entry is locked after 5 wrong codes. The buyer can still tap &ldquo;I&apos;ve received it&rdquo;.</p>
+      <Button variant="outline" size="sm" className="justify-self-start" onClick={unlock} disabled={busy}>
+        <LockKeyholeOpen data-icon="inline-start" /> Unlock code entry
+      </Button>
+      {error ? <p role="alert" className="text-sm text-destructive">{error}</p> : null}
+    </div>
+  );
+}
 
 /** One order as an admin sees it: money (including Paystack's fee), both people, delivery and every status change. */
 export function AdminOrder({ id }: { id: string }) {
@@ -106,9 +135,16 @@ export function AdminOrder({ id }: { id: string }) {
                 ["Address", `${d.address}, ${d.city}, ${d.state}`],
                 ...(d.note ? ([["Note", d.note]] as [string, string][]) : []),
                 ...(o.shipBy ? ([["Ship by", when(o.shipBy)]] as [string, string][]) : []),
-                ...(o.trackingNote ? ([["Tracking", o.trackingNote]] as [string, string][]) : []),
+                ...(shippedHow(o.shipping) ? ([["Shipped", shippedHow(o.shipping)]] as [string, string][]) : []),
+                ...(o.shipping.expectedBy ? ([["Expected by", when(o.shipping.expectedBy)]] as [string, string][]) : []),
+                ...(o.trackingNote ? ([["Seller's note", o.trackingNote]] as [string, string][]) : []),
+                ...(o.shipping.deliveredAt
+                  ? ([["Delivered", `${when(o.shipping.deliveredAt)} · ${o.shipping.deliveredVia === "BUYER" ? "buyer confirmed" : o.shipping.deliveredVia === "SELLER" ? "code entered by seller" : "code entered on rider link"}`]] as [string, string][])
+                  : []),
+                ...(o.shipping.codeAttempts ? ([["Wrong codes", `${o.shipping.codeAttempts}${o.shipping.codeLocked ? " · locked" : ""}`]] as [string, string][]) : []),
               ]}
             />
+            {o.shipping.codeLocked && o.status === "SHIPPED" ? <UnlockCode id={o.id} /> : null}
           </Card>
         ) : null}
 

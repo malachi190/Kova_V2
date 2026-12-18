@@ -51,7 +51,7 @@ class VendorListingController {
     @ResponseStatus(HttpStatus.CREATED)
     @Operation(summary = "Create a draft listing.")
     ListingDetail create(@Valid @RequestBody ListingRequest request) {
-        return ListingDtos.detail(listings.create(CurrentUser.id(), request.details()), listings);
+        return ListingDtos.detail(listings.create(CurrentUser.id(), request.details(listings.categories().forListing(request.category(), null))), listings);
     }
 
     @GetMapping("/{id}")
@@ -62,7 +62,8 @@ class VendorListingController {
     @PutMapping("/{id}")
     @Operation(summary = "Edit. Orders already placed keep the old price and title.")
     ListingDetail edit(@PathVariable UUID id, @Valid @RequestBody ListingRequest request) {
-        return ListingDtos.detail(listings.edit(CurrentUser.id(), id, request.details()), listings);
+        return ListingDtos.detail(listings.edit(CurrentUser.id(), id,
+                current -> request.details(listings.categories().forListing(request.category(), current))), listings);
     }
 
     @PostMapping("/{id}/publish")

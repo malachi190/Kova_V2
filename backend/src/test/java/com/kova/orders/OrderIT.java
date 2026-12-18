@@ -342,7 +342,7 @@ class OrderIT extends IntegrationTest {
     void escrowInvariantHolds() {
         paidOrder(5_000);
         Long ordersInEscrow = jdbc.sql("""
-                SELECT coalesce(sum(price), 0) FROM orders WHERE status IN ('PAID', 'SHIP_OVERDUE', 'SHIPPED', 'DISPUTED', 'REFUNDING')
+                SELECT coalesce(sum(price), 0) FROM orders WHERE status IN ('PAID', 'SHIP_OVERDUE', 'SHIPPED', 'DELIVERED', 'DISPUTED', 'REFUNDING')
                 """).query(Long.class).single();
         Long ledgerPending = jdbc.sql("""
                 SELECT coalesce(sum(b.balance), 0) FROM account_balances b JOIN ledger_accounts a ON a.id = b.account_id

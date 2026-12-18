@@ -15,6 +15,7 @@ import org.springframework.boot.context.properties.ConfigurationProperties;
  * @param newVendorMaxExposure tier NEW: max escrow + unpaid orders (₦300,000)
  */
 @ConfigurationProperties("kova.orders")
-public record OrderProperties(Duration checkoutTtl, Duration grace, Duration releaseAfter, Duration reminderBefore,
+public record OrderProperties(Duration checkoutTtl, Duration grace, Duration checkWindow, Duration unconfirmedRelease,
+                              Duration maxTransit, Duration reminderBefore, Duration checkReminderBefore,
                               Duration refundCheckAfter, long newVendorMaxOrder, long newVendorMaxExposure) {
 }

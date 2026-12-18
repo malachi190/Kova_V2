@@ -1,15 +1,14 @@
 package com.kova.catalog.infrastructure;
 
-import com.kova.catalog.domain.Category;
 import com.kova.catalog.domain.ItemCondition;
 import com.kova.shared.web.Cursor;
 import java.time.Instant;
 import java.time.OffsetDateTime;
 import java.time.ZoneOffset;
-import java.util.EnumMap;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -33,7 +32,7 @@ public class ListingSearch {
 
     public enum Sort { RELEVANCE, NEWEST, PRICE_LOW, PRICE_HIGH }
 
-    public record Query(@Nullable String text, @Nullable Category category, @Nullable Long minKobo,
+    public record Query(@Nullable String text, @Nullable Set<UUID> categoryIds, @Nullable Long minKobo,
                         @Nullable Long maxKobo, @Nullable ItemCondition condition, @Nullable String state, Sort sort,
                         @Nullable String cursor, int size) {
     }
@@ -63,9 +62,9 @@ public class ListingSearch {
             where.append(" AND (search_vector @@ websearch_to_tsquery('english', :q) OR :q <% title)");
             params.put("q", q.text().trim());
         }
-        if (q.category() != null) {
-            where.append(" AND category = :category");
-            params.put("category", q.category().name());
+        if (q.categoryIds() != null) {
+            where.append(" AND category_id IN (:categories)");
+            params.put("categories", q.categoryIds());
         }
         if (q.minKobo() != null) {
             where.append(" AND price >= :min");
@@ -160,11 +159,11 @@ public class ListingSearch {
         throw Cursor.badCursor();
     }
 
-    /** Live (buyable) listings per category, for the home page tiles. */
-    public Map<Category, Long> liveCounts() {
-        Map<Category, Long> counts = new EnumMap<>(Category.class);
-        jdbc.sql("SELECT category, count(*) FROM listings WHERE status = 'ACTIVE' GROUP BY category")
-                .query((rs, i) -> counts.put(Category.valueOf(rs.getString(1)), rs.getLong(2))).list();
+    /** Live (buyable) listings per category id, for the home page tiles and menus. */
+    public Map<UUID, Long> liveCounts() {
+        Map<UUID, Long> counts = new HashMap<>();
+        jdbc.sql("SELECT category_id, count(*) FROM listings WHERE status = 'ACTIVE' GROUP BY category_id")
+                .query((rs, i) -> counts.put(rs.getObject(1, UUID.class), rs.getLong(2))).list();
         return counts;
     }
 }
