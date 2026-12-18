@@ -1,6 +1,10 @@
 package com.kova.ledger.api;
 
 import com.kova.shared.money.Money;
+import java.util.Collection;
+import java.util.List;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 
 /** The only way money moves in Kova (SYSTEM.md §10). */
 public interface Ledger {
@@ -35,4 +39,53 @@ public interface Ledger {
     java.util.List<String> invariantProblems();
 
     enum Result { POSTED, DUPLICATE }
+
+    // ---- Escrow overview (admin) ---------------------------------------------------------------
+
+    /**
+     * Where sellers' money is right now, and where it has gone so far.
+     *
+     * @param held               paid orders not released yet (all VENDOR_PENDING)
+     * @param available          released, still in sellers' wallets (all VENDOR_AVAILABLE)
+     * @param processing         withdrawals on their way to banks (all WITHDRAWAL_PENDING)
+     * @param paidOut            reached sellers' banks, ever (successful withdrawals minus reversed ones)
+     * @param released           moved out of escrow to sellers, ever (RELEASE entries)
+     * @param refunded           taken out of escrow back to buyers, ever (item price of refunds)
+     * @param feeRevenue         Kova's fees kept so far (PLATFORM_FEE_REVENUE)
+     * @param paystackBalance    what the books say is in Kova's Paystack balance (PAYSTACK_CLEARING)
+     */
+    record EscrowTotals(Money held, Money available, Money processing, Money paidOut, Money released, Money refunded,
+                        Money feeRevenue, Money paystackBalance) {
+    }
+
+    /** Which sellers to list, and what to sort them by (largest first). ALL sorts by what Kova owes them in total. */
+    enum SellerMoneyFilter { ALL, HELD, AVAILABLE, PROCESSING, PAID_OUT }
+
+    /** One seller's money. {@code owed} = held + available + processing. */
+    record SellerMoney(UUID vendorId, Money held, Money available, Money processing, Money paidOut,
+                       Money released, Money owed) {
+
+        /** The value the list is sorted by, for the next-page cursor. */
+        public long sortValue(SellerMoneyFilter filter) {
+            return switch (filter) {
+                case ALL -> owed.kobo();
+                case HELD -> held.kobo();
+                case AVAILABLE -> available.kobo();
+                case PROCESSING -> processing.kobo();
+                case PAID_OUT -> paidOut.kobo();
+            };
+        }
+    }
+
+    EscrowTotals escrowTotals();
+
+    /**
+     * Sellers with money in Kova's books, largest first by the filter's amount (only those with more
+     * than zero of it, except ALL). Continues after ({@code afterValue}, {@code afterVendor}) when given.
+     *
+     * @param onlyVendors restrict to these sellers (e.g. a store-name search); null = everyone
+     * @return up to {@code limit} rows
+     */
+    List<SellerMoney> sellerMoney(SellerMoneyFilter filter, @Nullable Collection<UUID> onlyVendors, @Nullable Long afterValue,
+                                  @Nullable UUID afterVendor, int limit);
 }

@@ -24,6 +24,7 @@ export function OrderBrowser({
   sub,
   placeholder,
   emptyHint,
+  initialQuery = "",
 }: {
   scope: "admin" | "seller";
   tabs: { label: string; status: OrderStatus[] }[];
@@ -31,9 +32,11 @@ export function OrderBrowser({
   sub: (o: Order) => string;
   placeholder: string;
   emptyHint: string;
+  /** Start with this search, e.g. from a link (?q=). */
+  initialQuery?: string;
 }) {
   const [tab, setTab] = useState(0);
-  const [typed, setTyped] = useState("");
+  const [typed, setTyped] = useState(initialQuery);
   const q = useDebounced(typed.trim(), 300);
   const status = tabs[tab].status;
 
@@ -107,7 +110,7 @@ export function OrderBrowser({
 }
 
 function useDebounced<T>(value: T, ms: number): T {
-  const [settled, setSettled] = useState(value);
+  const [settled, setSettled] = useState(value); // starts settled, so a linked search runs at once
   useEffect(() => {
     const t = setTimeout(() => setSettled(value), ms);
     return () => clearTimeout(t);
