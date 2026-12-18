@@ -585,7 +585,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | Area | Decision |
 |---|---|
 | Listing | title, description, price, stock, category, condition, delivery window (days), state/city, ≤ 6 images. Status: `DRAFT / ACTIVE / PAUSED / SOLD_OUT / REMOVED` |
-| Categories | Admin-managed tree. A fixed list of 12 is in place since Phase 2 (owner wanted categories on the home page) |
+| Categories | Admin-managed tree, **two levels** (category → subcategory). **Done** (Phase 3, V16) |
 | Images | Presigned upload URLs to R2. Worker makes thumbnails. Max size and type checked |
 | Search | Postgres full-text (`tsvector`, GIN) + `pg_trgm` for typos. Filters: price, category, location. **Done early in Phase 2**, cursor "Load more" everywhere (`shared.web.Cursor`) |
 | Storefront | Public vendor page: listings, completed order count, rating (Phase 4) |
@@ -601,10 +601,20 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - Storage: `shared.storage.ObjectStorage`, `r2` (AWS SDK S3 v2, path-style, region `auto`) or `simulated` (tests), by `kova.storage.provider`.
 
 **Search and categories (pulled forward from Phase 3, owner request 2026-12-17):** migration `V14__catalog_categories_search.sql`.
-- `catalog.domain.Category`: a **fixed list** of 12 (phones & tablets … other) with a DB `CHECK`. New listings pick one (the API defaults to `OTHER`). The admin-managed tree is still Phase 3.
+- Categories: originally a fixed list of 12; replaced by the admin-managed tree in Phase 3 (below).
 - `GET /api/v1/listings/search`: words, category, price range, condition, state; sort `RELEVANCE | NEWEST | PRICE_LOW | PRICE_HIGH`; 24 a page, **"Load more" with no page cap** (owner, 2026-12-18): `nextCursor` (null on the last page), `total` on the first page only. Newest/price sorts page by keyset (sold-out flag, sort key, id); Best match by offset inside the cursor, since its score isn't stored. A cursor from another sort is `BAD_CURSOR`. `ListingSearch` (JdbcClient) builds the WHERE from the given filters with bound parameters.
 - Words match by **full text** (`search_vector`, a generated `tsvector`: title weight A, description B; `websearch_to_tsquery`) **or** by **trigram word similarity** to the title (`pg_trgm`, `<%`, threshold 0.4 set per transaction) so missing letters still match ("jaket" → jacket). Swapped letters score lower and may be missed. Relevance = `ts_rank` + `word_similarity`; sold-out listings sort last.
 - `GET /api/v1/listings/categories`: every category with its count of listings for sale (home page tiles).
+
+**Category tree (Phase 3, owner decision 2026-12-18: two levels):** migration `V16__catalog_category_tree.sql`.
+- Table `categories` (`parent_id`, `slug` unique, `name`, `icon` (top level only), `position`, `hidden`). A trigger keeps it **two levels deep**; sibling names are unique (case ignored). V16 seeded the 12 old categories as the top level (same order and icons, slugs like `phones-tablets`) with 46 subcategories, and moved every listing to `listings.category_id` (the old `category` column is gone).
+- **Slugs are the public name** (links, API, search filter) and never change, so renaming keeps links working. Made from the name (`Women's shoes` → `womens-shoes`, `-2` if taken).
+- `catalog.application.CategoryService` keeps the tree in memory as an immutable snapshot, rebuilt after an admin change commits and at most a minute old on other API instances.
+- Sellers send a category **slug**; it must be visible and as specific as the tree goes (`SUBCATEGORY_REQUIRED` if it has visible subcategories; `UNKNOWN_CATEGORY` otherwise). None = `other`. A listing may keep its current category on edit even if it was since hidden or split.
+- **Hidden** = left out of `/listings/categories` and the sellers' choices; its listings stay up and are found under the parent. `other` is the catch-all: no subcategories, can't be hidden or deleted. **Delete** only when no listing (any status) and no subcategory uses it (`CATEGORY_IN_USE`: hide instead).
+- Search `?category=<slug>`: a top-level slug includes its subcategories; an unknown slug returns no results. Cards and the listing page carry `category {slug, name, parentSlug, parentName}`.
+- Admin (`/api/v1/admin/categories`): tree with listing counts + allowed icon keys, create, update (name, icon, hidden), move up/down, delete. Every change goes to the audit log (`catalog.category-*`).
+- Web: home tiles and the search category bar come from the API (a second row of subcategory chips when one is open, with counts); breadcrumb Category › Subcategory on listings; the listing form groups subcategories under their category; `/admin/categories` screen.
 
 ---
 
@@ -814,7 +824,9 @@ Owner decisions (2026-12-17): Paystack **test mode** (real API, keys in env); li
 - Frontend: listing page, checkout, buyer orders, seller dashboard (overview, listings, orders, wallet, settings), admin disputes/withdrawals
 
 
-### Phase 3: Marketplace
+### Phase 3: Marketplace (in progress)
+Done: category tree (2026-12-18).
+Owner decisions (2026-12-18): categories are a **two-level** admin-managed tree (category → subcategory; the 12 fixed ones become the top level); a multi-seller cart charges the service fee **per seller order**, exactly as if each were bought alone; **payout account change** is built in this phase (email code + admin review + security email); PWA = **installable + offline page** only. Already done early: search with filters and Load more (§15), SSR public pages.
 - Categories, thumbnails, moderation
 - Search (full-text + trigram, filters, cursor pagination), on the home page alongside the newest listings
 - Storefronts, buyer profiles (saved addresses), cart with multi-vendor checkout

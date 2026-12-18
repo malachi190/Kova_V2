@@ -83,3 +83,14 @@ export function useEscrowOverview() {
     },
   });
 }
+
+export function useAdminCategories() {
+  return useQuery({
+    queryKey: ["admin", "categories"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/categories");
+      if (error) throw error;
+      return data;
+    },
+  });
+}

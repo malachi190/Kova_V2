@@ -22,6 +22,7 @@ import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
+import java.util.function.Function;
 import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
@@ -47,11 +48,13 @@ public class ListingService implements Catalog {
     private final ListingStock stock;
     private final VendorDirectory vendors;
     private final ObjectStorage storage;
+    private final CategoryService categories;
     private final Clock clock;
 
     ListingService(ListingRepository listings, ListingStock stock, VendorDirectory vendors, ObjectStorage storage,
-                   Clock clock) {
+                   CategoryService categories, Clock clock) {
         this.listings = listings;
+        this.categories = categories;
         this.stock = stock;
         this.vendors = vendors;
         this.storage = storage;
@@ -76,11 +79,16 @@ public class ListingService implements Catalog {
         return owned(userId, listingId);
     }
 
+    /** {@code details} gets the listing's current category id, which it may keep even if since hidden or split. */
     @Transactional
-    public Listing edit(UUID userId, UUID listingId, Listing.Details details) {
+    public Listing edit(UUID userId, UUID listingId, Function<UUID, Listing.Details> details) {
         Listing listing = owned(userId, listingId);
-        listing.edit(details, clock.instant());
+        listing.edit(details.apply(listing.categoryId()), clock.instant());
         return listing;
+    }
+
+    public CategoryService categories() {
+        return categories;
     }
 
     @Transactional

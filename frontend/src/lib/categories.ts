@@ -1,24 +1,42 @@
 import {
-  Baby, CarFront, Dumbbell, Gamepad2, Laptop, Refrigerator, Shapes, Shirt, Smartphone, Sofa, Sparkles, Tv, type LucideIcon,
+  Baby, Bike, BookOpen, Briefcase, Camera, CarFront, Dumbbell, Gamepad2, Gem, Gift, Headphones, House, Laptop, Leaf, Music,
+  PawPrint, Refrigerator, Shapes, Shirt, Smartphone, Sofa, Sparkles, Tv, Utensils, Watch, Wrench, type LucideIcon,
 } from "lucide-react";
 import type { Schemas } from "@/lib/format";
 
-export type CategoryCode = Schemas["CategoryView"]["code"];
+/** The category tree comes from the API (admins manage it); icons and tile colours are the web app's. */
+export type Category = Schemas["CategoryView"];
+export type Subcategory = Schemas["SubcategoryView"];
 
-/** Same order and labels as the backend's Category enum; icons and tile colours are the web app's. */
-export const CATEGORIES: { code: CategoryCode; label: string; icon: LucideIcon; tint: string }[] = [
-  { code: "PHONES_TABLETS", label: "Phones & tablets", icon: Smartphone, tint: "bg-mint text-forest" },
-  { code: "ELECTRONICS", label: "Electronics", icon: Tv, tint: "bg-sun/60 text-forest" },
-  { code: "COMPUTERS", label: "Computers", icon: Laptop, tint: "bg-[#e3eefc] text-[#1d4f91]" },
-  { code: "FASHION", label: "Fashion", icon: Shirt, tint: "bg-[#fde8ef] text-[#9c2457]" },
-  { code: "BEAUTY", label: "Health & beauty", icon: Sparkles, tint: "bg-[#f1e9fd] text-[#5b2a9c]" },
-  { code: "HOME", label: "Home & furniture", icon: Sofa, tint: "bg-[#fdeedd] text-[#8a4a10]" },
-  { code: "APPLIANCES", label: "Appliances", icon: Refrigerator, tint: "bg-mint text-forest" },
-  { code: "BABY_KIDS", label: "Babies & kids", icon: Baby, tint: "bg-sun/60 text-forest" },
-  { code: "SPORTS", label: "Sports & fitness", icon: Dumbbell, tint: "bg-[#e3eefc] text-[#1d4f91]" },
-  { code: "VEHICLE_PARTS", label: "Vehicle parts", icon: CarFront, tint: "bg-[#fde8ef] text-[#9c2457]" },
-  { code: "HOBBIES", label: "Books, music & games", icon: Gamepad2, tint: "bg-[#f1e9fd] text-[#5b2a9c]" },
-  { code: "OTHER", label: "Other", icon: Shapes, tint: "bg-muted text-forest" },
+/** Icon keys the API allows (CategoryService.ICONS) → the icon drawn. */
+export const CATEGORY_ICONS: Record<string, LucideIcon> = {
+  smartphone: Smartphone, tv: Tv, laptop: Laptop, shirt: Shirt, sparkles: Sparkles, sofa: Sofa, refrigerator: Refrigerator,
+  baby: Baby, dumbbell: Dumbbell, car: CarFront, gamepad: Gamepad2, shapes: Shapes, home: House, gem: Gem, book: BookOpen,
+  music: Music, camera: Camera, watch: Watch, bike: Bike, wrench: Wrench, paw: PawPrint, leaf: Leaf, utensils: Utensils,
+  briefcase: Briefcase, gift: Gift, headphones: Headphones,
+};
+
+export const iconFor = (key: string | null | undefined): LucideIcon => CATEGORY_ICONS[key ?? ""] ?? Shapes;
+
+const TINTS = [
+  "bg-mint text-forest",
+  "bg-sun/60 text-forest",
+  "bg-[#e3eefc] text-[#1d4f91]",
+  "bg-[#fde8ef] text-[#9c2457]",
+  "bg-[#f1e9fd] text-[#5b2a9c]",
+  "bg-[#fdeedd] text-[#8a4a10]",
 ];
 
-export const categoryOf = (code: string | null | undefined) => CATEGORIES.find((c) => c.code === code);
+/** Tile colour by place in the list, so neighbours differ. */
+export const tintAt = (index: number) => TINTS[index % TINTS.length];
+
+/** Where a slug sits: its top-level category (and place), and the subcategory if it is one. */
+export function locate(tree: Category[] | null | undefined, slug: string | null | undefined) {
+  if (!tree || !slug) return null;
+  for (const [index, top] of tree.entries()) {
+    if (top.slug === slug) return { top, index, sub: undefined as Subcategory | undefined };
+    const sub = top.subcategories.find((s) => s.slug === slug);
+    if (sub) return { top, index, sub };
+  }
+  return null;
+}

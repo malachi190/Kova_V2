@@ -66,6 +66,38 @@
         "required" : [ "address", "city", "name", "phone", "state" ],
         "type" : "object"
       },
+      "AdminCategoryView" : {
+        "properties" : {
+          "hidden" : {
+            "type" : "boolean"
+          },
+          "icon" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "listings" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "subcategories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminCategoryView"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "hidden", "id", "listings", "name", "slug", "subcategories" ],
+        "type" : "object"
+      },
       "AdminDisputeView" : {
         "properties" : {
           "buyerDisputesLost" : {
@@ -289,21 +321,65 @@
         "required" : [ "password", "phone" ],
         "type" : "object"
       },
-      "CategoryView" : {
+      "CategoryRef" : {
         "properties" : {
-          "code" : {
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
+          "name" : {
             "type" : "string"
           },
-          "label" : {
+          "parentName" : {
+            "type" : "string"
+          },
+          "parentSlug" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "name", "slug" ],
+        "type" : "object"
+      },
+      "CategoryTreeView" : {
+        "properties" : {
+          "categories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/AdminCategoryView"
+            },
+            "type" : "array"
+          },
+          "icons" : {
+            "items" : {
+              "type" : "string"
+            },
+            "type" : "array"
+          }
+        },
+        "required" : [ "categories", "icons" ],
+        "type" : "object"
+      },
+      "CategoryView" : {
+        "properties" : {
+          "icon" : {
             "type" : "string"
           },
           "liveListings" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          },
+          "subcategories" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SubcategoryView"
+            },
+            "type" : "array"
           }
         },
-        "required" : [ "code", "label", "liveListings" ],
+        "required" : [ "icon", "liveListings", "name", "slug", "subcategories" ],
         "type" : "object"
       },
       "CodeSentResponse" : {
@@ -317,6 +393,25 @@
           }
         },
         "required" : [ "expiresInSeconds", "message" ],
+        "type" : "object"
+      },
+      "CreateCategoryRequest" : {
+        "properties" : {
+          "icon" : {
+            "description" : "Top level only; one of the icons listed",
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 40,
+            "minLength" : 2,
+            "type" : "string"
+          },
+          "parent" : {
+            "description" : "Slug of a top-level category; none = a new top-level category",
+            "type" : "string"
+          }
+        },
+        "required" : [ "name" ],
         "type" : "object"
       },
       "CreateProfileRequest" : {
@@ -661,8 +756,7 @@
       "ListingCard" : {
         "properties" : {
           "category" : {
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
-            "type" : "string"
+            "$ref" : "#/components/schemas/CategoryRef"
           },
           "city" : {
             "type" : "string"
@@ -703,8 +797,7 @@
       "ListingDetail" : {
         "properties" : {
           "category" : {
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
-            "type" : "string"
+            "$ref" : "#/components/schemas/CategoryRef"
           },
           "city" : {
             "type" : "string"
@@ -786,8 +879,9 @@
       "ListingRequest" : {
         "properties" : {
           "category" : {
-            "description" : "Defaults to OTHER",
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
+            "description" : "A category slug from /listings/categories, as specific as the tree goes (a subcategory where there are any). Defaults to other",
+            "maxLength" : 60,
+            "minLength" : 0,
             "type" : "string"
           },
           "city" : {
@@ -1539,6 +1633,22 @@
         "required" : [ "completedOrders", "id", "name" ],
         "type" : "object"
       },
+      "SubcategoryView" : {
+        "properties" : {
+          "liveListings" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "slug" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "liveListings", "name", "slug" ],
+        "type" : "object"
+      },
       "TokenResponse" : {
         "properties" : {
           "accessToken" : {
@@ -1570,6 +1680,23 @@
           }
         },
         "required" : [ "unread" ],
+        "type" : "object"
+      },
+      "UpdateCategoryRequest" : {
+        "properties" : {
+          "hidden" : {
+            "type" : "boolean"
+          },
+          "icon" : {
+            "type" : "string"
+          },
+          "name" : {
+            "maxLength" : 40,
+            "minLength" : 2,
+            "type" : "string"
+          }
+        },
+        "required" : [ "hidden", "name" ],
         "type" : "object"
       },
       "UpdateProfileRequest" : {
@@ -1785,6 +1912,153 @@
         } ],
         "summary" : "Audit log, newest first. Pass nextCursor back as cursor for the next page.",
         "tags" : [ "Admin" ]
+      }
+    },
+    "/api/v1/admin/categories" : {
+      "get" : {
+        "operationId" : "tree",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CategoryTreeView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Every category, hidden ones too, with its listing count, plus the icons a top-level category can use.",
+        "tags" : [ "Admin: categories" ]
+      },
+      "post" : {
+        "operationId" : "create_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CreateCategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminCategoryView"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Add a category (or a subcategory, with parent). Its slug is made from the name and never changes.",
+        "tags" : [ "Admin: categories" ]
+      }
+    },
+    "/api/v1/admin/categories/{id}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Delete an unused category with no subcategories. Otherwise CATEGORY_IN_USE: hide it instead.",
+        "tags" : [ "Admin: categories" ]
+      },
+      "put" : {
+        "operationId" : "update",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateCategoryRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminCategoryView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Rename, change the icon, hide or show. Hidden: not shown or offered; its listings stay up.",
+        "tags" : [ "Admin: categories" ]
+      }
+    },
+    "/api/v1/admin/categories/{id}/move" : {
+      "post" : {
+        "operationId" : "move",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "direction",
+          "required" : true,
+          "schema" : {
+            "pattern" : "up|down",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Move one place up or down among its siblings.",
+        "tags" : [ "Admin: categories" ]
       }
     },
     "/api/v1/admin/disputes" : {
@@ -2767,7 +3041,7 @@
             "description" : "OK"
           }
         },
-        "summary" : "Every category with how many listings are for sale in it.",
+        "summary" : "The category tree (two levels, hidden ones left out), each with how many listings are for sale in it.",
         "tags" : [ "Listings" ]
       }
     },
@@ -2782,11 +3056,11 @@
             "type" : [ "string", "null" ]
           }
         }, {
+          "description" : "A category slug; a top-level one includes its subcategories",
           "in" : "query",
           "name" : "category",
           "required" : false,
           "schema" : {
-            "enum" : [ "PHONES_TABLETS", "ELECTRONICS", "COMPUTERS", "FASHION", "BEAUTY", "HOME", "APPLIANCES", "BABY_KIDS", "SPORTS", "VEHICLE_PARTS", "HOBBIES", "OTHER" ],
             "type" : [ "string", "null" ]
           }
         }, {
@@ -4205,6 +4479,9 @@
   }, {
     "description" : "The bell: updates about your orders, wallet and disputes.",
     "name" : "Notifications"
+  }, {
+    "description" : "Add, rename, reorder, hide and delete categories. ADMIN only.",
+    "name" : "Admin: categories"
   }, {
     "description" : "The signed-in user's account.",
     "name" : "Me"

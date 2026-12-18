@@ -21,6 +21,59 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every category, hidden ones too, with its listing count, plus the icons a top-level category can use. */
+        get: operations["tree"];
+        put?: never;
+        /** Add a category (or a subcategory, with parent). Its slug is made from the name and never changes. */
+        post: operations["create_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Rename, change the icon, hide or show. Hidden: not shown or offered; its listings stay up. */
+        put: operations["update"];
+        post?: never;
+        /** Delete an unused category with no subcategories. Otherwise CATEGORY_IN_USE: hide it instead. */
+        delete: operations["delete"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/categories/{id}/move": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Move one place up or down among its siblings. */
+        post: operations["move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/disputes": {
         parameters: {
             query?: never;
@@ -518,7 +571,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Every category with how many listings are for sale in it. */
+        /** The category tree (two levels, hidden ones left out), each with how many listings are for sale in it. */
         get: operations["categories"];
         put?: never;
         post?: never;
@@ -1196,6 +1249,17 @@ export interface components {
             phone: string;
             state: string;
         };
+        AdminCategoryView: {
+            hidden: boolean;
+            icon?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            listings: number;
+            name: string;
+            slug: string;
+            subcategories: components["schemas"]["AdminCategoryView"][];
+        };
         AdminDisputeView: {
             /** Format: int64 */
             buyerDisputesLost: number;
@@ -1274,17 +1338,35 @@ export interface components {
             password: string;
             phone: string;
         };
+        CategoryRef: {
+            name: string;
+            parentName?: string;
+            parentSlug?: string;
+            slug: string;
+        };
+        CategoryTreeView: {
+            categories: components["schemas"]["AdminCategoryView"][];
+            icons: string[];
+        };
         CategoryView: {
-            /** @enum {string} */
-            code: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
-            label: string;
+            icon: string;
             /** Format: int64 */
             liveListings: number;
+            name: string;
+            slug: string;
+            subcategories: components["schemas"]["SubcategoryView"][];
         };
         CodeSentResponse: {
             /** Format: int64 */
             expiresInSeconds: number;
             message: string;
+        };
+        CreateCategoryRequest: {
+            /** @description Top level only; one of the icons listed */
+            icon?: string;
+            name: string;
+            /** @description Slug of a top-level category; none = a new top-level category */
+            parent?: string;
         };
         CreateProfileRequest: {
             firstName: string;
@@ -1418,8 +1500,7 @@ export interface components {
             verifiedAt?: string;
         };
         ListingCard: {
-            /** @enum {string} */
-            category: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            category: components["schemas"]["CategoryRef"];
             city: string;
             /** @enum {string} */
             condition: "NEW" | "LIKE_NEW" | "USED";
@@ -1436,8 +1517,7 @@ export interface components {
             title: string;
         };
         ListingDetail: {
-            /** @enum {string} */
-            category: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            category: components["schemas"]["CategoryRef"];
             city: string;
             /** @enum {string} */
             condition: "NEW" | "LIKE_NEW" | "USED";
@@ -1469,11 +1549,8 @@ export interface components {
             nextCursor?: string;
         };
         ListingRequest: {
-            /**
-             * @description Defaults to OTHER
-             * @enum {string}
-             */
-            category?: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            /** @description A category slug from /listings/categories, as specific as the tree goes (a subcategory where there are any). Defaults to other */
+            category?: string;
             city: string;
             /** @enum {string} */
             condition: "NEW" | "LIKE_NEW" | "USED";
@@ -1756,6 +1833,12 @@ export interface components {
             id: string;
             name: string;
         };
+        SubcategoryView: {
+            /** Format: int64 */
+            liveListings: number;
+            name: string;
+            slug: string;
+        };
         TokenResponse: {
             accessToken: string;
             /** Format: date-time */
@@ -1768,6 +1851,11 @@ export interface components {
         UnreadCount: {
             /** Format: int64 */
             unread: number;
+        };
+        UpdateCategoryRequest: {
+            hidden: boolean;
+            icon?: string;
+            name: string;
         };
         UpdateProfileRequest: {
             firstName?: string;
@@ -1853,6 +1941,118 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["Page"];
                 };
+            };
+        };
+    };
+    tree: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CategoryTreeView"];
+                };
+            };
+        };
+    };
+    create_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CreateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminCategoryView"];
+                };
+            };
+        };
+    };
+    update: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["UpdateCategoryRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminCategoryView"];
+                };
+            };
+        };
+    };
+    delete: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    move: {
+        parameters: {
+            query: {
+                direction: string;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -2573,7 +2773,8 @@ export interface operations {
         parameters: {
             query?: {
                 q?: string | null;
-                category?: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER" | null;
+                /** @description A category slug; a top-level one includes its subcategories */
+                category?: string | null;
                 minPriceKobo?: number | null;
                 maxPriceKobo?: number | null;
                 condition?: "NEW" | "LIKE_NEW" | "USED" | null;

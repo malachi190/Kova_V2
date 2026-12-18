@@ -51,6 +51,9 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Server-rendered first page, client after](#server-rendered-first-page-client-after)
 - [Spring picks beans by their real class](#spring-picks-beans-by-their-real-class)
 - [Search with Postgres: full text + trigrams](#search-with-postgres-full-text--trigrams)
+
+**Phase 3 · Marketplace**
+- [A tree in a table (adjacency list)](#a-tree-in-a-table-adjacency-list)
 - [Password reset without leaking accounts](#password-reset-without-leaking-accounts)
 - [Retries and side effects: once per recipient](#retries-and-side-effects-once-per-recipient)
 - [Keyset pagination: "Load more" without limits](#keyset-pagination-load-more-without-limits)
@@ -307,3 +310,11 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **Keywords to research:** `tsvector / tsquery`, `websearch_to_tsquery`, `ts_rank`, `GIN index`, `generated columns`, `pg_trgm`, `word_similarity`, `SQL injection and bound parameters`, `offset vs keyset pagination`
 - **Interview angle:** "Postgres already does good search with ranking and typo tolerance; I'd move to a search engine only when relevance tuning or scale demand it, not on day one."
 
+
+## Phase 3 · Marketplace
+
+### A tree in a table (adjacency list)
+- **What it is:** storing a tree by giving each row a `parent_id` pointing at another row in the same table (an *adjacency list*). Simple to change; reading deep trees needs recursive queries, but a shallow, small tree can just be loaded whole.
+- **How Kova uses it:** `categories` has `parent_id`. A database trigger refuses a third level, so the rule holds even if code has a bug. The whole tree (~60 rows) is loaded into memory as one immutable snapshot and swapped after an admin change commits (`TransactionSynchronization.afterCommit`), so a rolled-back change never shows. Other servers see changes within a minute (a time-to-live). Listings point at a category by id; links use the **slug**, which never changes, so renaming a category doesn't break shared links. In-use categories are *hidden*, not deleted (a soft switch), so no listing ever points at nothing.
+- **Keywords to research:** `adjacency list`, `recursive CTE (WITH RECURSIVE)`, `nested sets / materialized path / ltree`, `database triggers vs app validation`, `cache invalidation`, `TTL cache`, `afterCommit hooks`, `soft delete`, `stable slugs / permalinks`
+- **Interview angle:** "For a small, rarely changing tree I load it whole and cache an immutable copy, refreshed after commit; I'd only reach for recursive queries or ltree if the tree got big or deep. Integrity rules like 'two levels max' live in the database too, not just in code."

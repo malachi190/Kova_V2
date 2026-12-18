@@ -12,7 +12,6 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useMe, useVendorProfile } from "@/lib/api/queries";
 import { useAuth } from "@/lib/auth/auth-provider";
-import { categoryOf } from "@/lib/categories";
 import { conditionLabel, naira, type Schemas } from "@/lib/format";
 
 type Listing = Schemas["ListingDetail"];
@@ -44,7 +43,7 @@ export function PrivateListing({ id }: { id: string }) {
 export function ListingView({ listing }: { listing: Listing }) {
   const [shown, setShown] = useState(0);
   const photo = listing.photos[shown] ?? listing.photos[0];
-  const cat = categoryOf(listing.category);
+  const cat = listing.category;
   return (
     <div className="mx-auto grid max-w-7xl gap-x-8 gap-y-5 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:py-8">
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground lg:col-span-2">
@@ -52,11 +51,17 @@ export function ListingView({ listing }: { listing: Listing }) {
           Home
         </Link>
         <ChevronRight className="size-3.5 shrink-0" aria-hidden />
-        {cat ? (
-          <Link href={`/search?category=${cat.code}`} className="flex shrink-0 items-center gap-1 hover:text-foreground">
-            <cat.icon className="size-3.5" aria-hidden /> {cat.label}
-          </Link>
+        {cat.parentSlug ? (
+          <>
+            <Link href={`/search?category=${cat.parentSlug}`} className="shrink-0 hover:text-foreground max-sm:hidden">
+              {cat.parentName}
+            </Link>
+            <ChevronRight className="size-3.5 shrink-0 max-sm:hidden" aria-hidden />
+          </>
         ) : null}
+        <Link href={`/search?category=${cat.slug}`} className="shrink-0 hover:text-foreground">
+          {cat.name}
+        </Link>
         <ChevronRight className="size-3.5 shrink-0" aria-hidden />
         <span className="truncate text-foreground">{listing.title}</span>
       </nav>
