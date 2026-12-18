@@ -430,7 +430,7 @@ stateDiagram-v2
 - Payment: `POST /orders/{id}/checkout` → Paystack initialize (reference = order ref, amount = server quote). `charge.success` webhook **and** the return page's `verify-payment` both call Verify Transaction; whichever comes first marks `PAID` (the other is a no-op). Amount ≠ quote → `payment_flag = AMOUNT_MISMATCH`, admin queue (`/admin/orders/held-payments`), refunded from there.
 - Refunds (`RefundService`): order → `REFUNDING`, event `order.refund-requested`, worker calls Paystack Refund (idempotent: checks existing refunds first), `refund.processed` webhook or the stuck-refund job's status check → ledger refund entry + `REFUNDED`. A failed refund → `REFUND_FAILED` alert, admin can retry.
 - Who refunds what (§11.3): buyer/seller cancel and missed ship date → full amount minus Paystack's fee; dispute lost by the seller → price only.
-- APIs: `/api/v1/orders` (buyer: quote, place, list, get, checkout, verify-payment, cancel, confirm), `/api/v1/vendor/orders` (seller: list, summary, ship, cancel), `/api/v1/admin/orders` (list, held payments, refund held payment, retry refund). The seller sees the delivery address only after payment.
+- APIs: `/api/v1/orders` (buyer: quote, place, list, get, checkout, verify-payment, cancel, confirm), `/api/v1/vendor/orders` (seller: list, summary, ship, cancel), `/api/v1/admin/orders` (list by status, one order with the buyer's email + Paystack fee + history, held payments, refund held payment, retry refund). Web: `/admin/orders` (search by ref/item/store, status filters) and `/admin/orders/[id]` (money, people, delivery, history), added 2026-12-18 after the owner couldn't find an order in admin. The seller sees the delivery address only after payment.
 
 ---
 

@@ -7,6 +7,7 @@ import com.kova.orders.application.OrderAdminService;
 import com.kova.orders.domain.Order;
 import com.kova.orders.domain.OrderStatus;
 import com.kova.shared.security.CurrentUser;
+import com.kova.identity.api.UserDirectory;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.security.SecurityRequirement;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -30,10 +31,12 @@ class AdminOrderController {
 
     private final OrderAdminService admin;
     private final OrderViews views;
+    private final UserDirectory users;
 
-    AdminOrderController(OrderAdminService admin, OrderViews views) {
+    AdminOrderController(OrderAdminService admin, OrderViews views, UserDirectory users) {
         this.admin = admin;
         this.views = views;
+        this.users = users;
     }
 
     @GetMapping
@@ -65,7 +68,8 @@ class AdminOrderController {
     }
 
     private AdminOrderView adminView(Order o) {
-        return new AdminOrderView(views.one(o, false), o.buyerId(), null, o.paidAmount(), o.paystackFee(),
+        return new AdminOrderView(views.one(o, false), o.buyerId(),
+                users.find(o.buyerId()).map(UserDirectory.UserSummary::email).orElse(null), null, o.paidAmount(), o.paystackFee(),
                 o.paymentFlag() == null ? null : o.paymentFlag().name(),
                 admin.history(o.id()).stream().map(OrderDtos::event).toList());
     }

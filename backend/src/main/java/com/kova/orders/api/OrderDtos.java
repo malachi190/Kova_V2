@@ -91,7 +91,7 @@ public final class OrderDtos {
                                      long awaitingPayment, long salesLast30DaysKobo) {
     }
 
-    public record AdminOrderView(OrderView order, UUID buyerId, @Nullable String buyerIp, long paidAmountKobo,
+    public record AdminOrderView(OrderView order, UUID buyerId, @Nullable String buyerEmail, @Nullable String buyerIp, long paidAmountKobo,
                                  long paystackFeeKobo, @Nullable String paymentFlag, List<EventView> history) {
     }
 

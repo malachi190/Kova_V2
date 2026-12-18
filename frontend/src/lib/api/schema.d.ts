@@ -1179,6 +1179,7 @@ export interface components {
             totpCode: string;
         };
         AdminOrderView: {
+            buyerEmail?: string;
             /** Format: uuid */
             buyerId: string;
             buyerIp?: string;

@@ -59,3 +59,26 @@ export function useReconciliation() {
     },
   });
 }
+
+/** Every order (newest first, up to 200), optionally only some statuses. */
+export function useAdminOrders(statuses?: Schemas["OrderView"]["status"][]) {
+  return useQuery({
+    queryKey: ["admin", "orders", statuses?.join(",") ?? "all"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/orders", { params: { query: statuses ? { status: statuses } : {} } });
+      if (error) throw error;
+      return data.items;
+    },
+  });
+}
+
+export function useAdminOrder(id: string) {
+  return useQuery({
+    queryKey: ["admin", "order", id],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/orders/{id}", { params: { path: { id } } });
+      if (error) throw error;
+      return data;
+    },
+  });
+}

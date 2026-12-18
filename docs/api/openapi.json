@@ -115,6 +115,9 @@
       },
       "AdminOrderView" : {
         "properties" : {
+          "buyerEmail" : {
+            "type" : "string"
+          },
           "buyerId" : {
             "format" : "uuid",
             "type" : "string"
