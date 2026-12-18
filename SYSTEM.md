@@ -266,9 +266,9 @@ Orders carry their own deadline columns. **Sweeper jobs** pick up due rows with 
 | Checkout expiry | every 1 min | `PENDING_PAYMENT` older than 30 min → `EXPIRED`, release stock |
 | Ship deadline | every 1 min | `PAID` past `ship_by` → `SHIP_OVERDUE`, warn vendor (email; SMS later), notify buyer, `grace_until = ship_by + 24h` |
 | Grace expiry | every 1 min | `SHIP_OVERDUE` past `grace_until` → `REFUNDING` |
-| Auto-release | every 1 min | `SHIPPED` past `auto_release_at`, no dispute → `COMPLETED` |
+| Auto-release | every 1 min | `DELIVERED` past `delivered_at + 24h`, or `SHIPPED` past `expected_by + 3 days`, no dispute → `COMPLETED` (§9.4; Phase 2: `SHIPPED` past `auto_release_at`) |
 | Dispute response deadline | every 15 min | Vendor didn't respond within 48h → escalate to admin queue |
-| Reminders | every 15 min | Vendor: "ship soon". Buyer: "confirm or dispute, 24h left" |
+| Reminders | every 15 min | Vendor: "ship soon". Buyer: on the expected delivery date "Got it? Confirm or report"; 4h before the check window ends "Accept or report a problem" |
 | Stuck withdrawals/refunds | every 10 min | Pending too long → query Paystack for the real status |
 | Reconciliation | daily 02:00 | Ledger vs Paystack transactions/transfers + ledger invariants → alert on mismatch |
 | Cleanup | daily 03:00 | Refresh tokens expired > 1 day, `processed_messages` > 30 days, sent outbox rows > 7 days (OTPs expire by themselves in Redis) |
@@ -405,8 +405,12 @@ stateDiagram-v2
     SHIP_OVERDUE --> SHIPPED: vendor ships within 24h grace
     SHIP_OVERDUE --> REFUNDING: grace expired
 
-    SHIPPED --> COMPLETED: buyer confirms / auto-release
-    SHIPPED --> DISPUTED: buyer opens dispute
+    SHIPPED --> DELIVERED: delivery code entered / buyer taps "I've received it"
+    SHIPPED --> DISPUTED: buyer opens dispute (incl. not received)
+    SHIPPED --> COMPLETED: no delivery confirmation, expected_by + 3 days, no dispute
+
+    DELIVERED --> COMPLETED: buyer accepts / 24h check window ends
+    DELIVERED --> DISPUTED: buyer reports a problem within 24h (not "not received")
 
     DISPUTED --> COMPLETED: admin releases
     DISPUTED --> REFUNDING: admin refunds
@@ -420,8 +424,8 @@ stateDiagram-v2
 |---|---|
 | Implementation | Enum + allowed-transitions map + a single `transition(order, target, actor, reason)` method. **No Spring Statemachine** |
 | Each transition | One transaction: `@Version` check → update → `order_events` row (history) → outbox event → ledger entry if money moves |
-| Timers | `ship_by = paid_at + delivery_window` · `auto_release_at = max(ship_by, shipped_at) + 48h` |
-| Disputes | Only from `SHIPPED`, before `auto_release_at`. Auto-release paused while `DISPUTED` |
+| Timers | `ship_by = paid_at + delivery_window` · on delivery: `release_at = delivered_at + 24h` · no delivery confirmation: `release_at = expected_by + 3 days` (Phase 3 delivery rules, §9.4; Phase 2 used `max(ship_by, shipped_at) + 48h`) |
+| Disputes | From `SHIPPED` (any reason) or `DELIVERED` (within the 24h window; not "not received"). Release paused while `DISPUTED` |
 | Amount check | Paystack amount must **exactly equal** `price + service_fee`. Otherwise the order **stays `PENDING_PAYMENT`** with `payment_flag = AMOUNT_MISMATCH` and goes to the admin queue. The checkout expiry job skips flagged orders. No ledger entry until an admin resolves it |
 | Late payment | Paystack confirms after expiry → revive to `PAID` if stock can be reserved, else `REFUNDING` |
 
@@ -432,6 +436,23 @@ stateDiagram-v2
 - Refunds (`RefundService`): order → `REFUNDING`, event `order.refund-requested`, worker calls Paystack Refund (idempotent: checks existing refunds first), `refund.processed` webhook or the stuck-refund job's status check → ledger refund entry + `REFUNDED`. A failed refund → `REFUND_FAILED` alert, admin can retry.
 - Who refunds what (§11.3): buyer/seller cancel and missed ship date → full amount minus Paystack's fee; dispute lost by the seller → price only.
 - APIs: `/api/v1/orders` (buyer: quote, place, list, get, checkout, verify-payment, cancel, confirm), `/api/v1/vendor/orders` (seller: list, summary, ship, cancel), `/api/v1/admin/orders` (list by status, one order with the buyer's email + Paystack fee + history, held payments, refund held payment, retry refund). **Paged and searched in the database** (owner, 2026-12-18: no "newest 200" cap): `orders.application.OrderLists` + `infrastructure.OrderSearch`, 50 a page (≤ 100), newest first by `(created_at, id)` cursor; `q` matches order number, item title and delivery name (`ILIKE`, trigram indexes, `V15__orders_paging_search.sql`), plus for admins a buyer's exact email (`UserDirectory.findByEmail`) and part of a store name (`VendorDirectory.idsByStoreName`). Same for `GET /api/v1/vendor/orders` (own orders; no email or store search). The buyer list stays one page of 100 for now. Web: `/admin/orders` and `/seller/orders` share `OrderBrowser` (server search, status tabs, Load more) and `/admin/orders/[id]` (money, people, delivery, history), added 2026-12-18 after the owner couldn't find an order in admin. The seller sees the delivery address only after payment.
+
+### 9.4 Delivery confirmation (Phase 3, owner decision 2026-12-18) · planned
+
+**Why:** in Phase 2 "shipped" is the seller's word and nothing proves delivery, so money moves on timers and "not received" disputes are one word against another. Money should move on **proof of delivery**: fast for honest sellers, and a buyer who received the item can't credibly claim otherwise.
+
+**Flow:** Paid → seller ships → **Delivered** (proof) → **24h check window** → Completed (money to the seller's Available balance).
+- **Shipping:** the seller marks the order shipped with how it travels (own rider, courier with name + tracking number, or park waybill with waybill number) and an **expected delivery date** (at most 7 days ahead). That date drives buyer reminders and the fallback below.
+- **Delivery code (main proof):** at payment the buyer gets a **6-digit code** on their order page and in the "order shipped" email: *"Only give this code when the item is in your hands. Kova will never ask you for it."* Stored encrypted (like TOTP secrets), shown only to the buyer.
+  - **Rider link** (no courier accounts or app): when the order ships, the seller gets a private link (`/deliver/<token>`, 32 random bytes, stored hashed, dead once the order leaves `SHIPPED`) to send their rider, e.g. on WhatsApp. It opens on any phone, shows the order number, item and delivery area, and asks for the buyer's code. The seller can also enter the code from their own dashboard.
+  - **Brute force:** 5 wrong codes lock code entry for that order (seller and admin alerted; the buyer can still tap "I've received it"; an admin can unlock). The link and code-entry endpoint are rate-limited per IP.
+  - **Evidence:** who entered the code (rider link or seller), when, IP and device are kept on the order history for disputes.
+- **Buyer taps "I've received it"** (for couriers and waybills without a rider link) → `DELIVERED` too.
+- **Courier tracking** (GIG, Sendbox and similar webhooks) → `DELIVERED` automatically: **later**, not Phase 3.
+- **24h check window:** the buyer can **Accept** (money releases at once) or **report a problem** with photos (`NOT_AS_DESCRIBED`, `DAMAGED`, `FAKE`). After 24h with no dispute, the money releases. Once delivery is confirmed, `NOT_RECEIVED` is not offered.
+- **Safety nets:** not shipped by `ship_by` + 24h grace → automatic refund (unchanged). Shipped but never confirmed → the buyer is asked on the expected date; if they neither confirm nor dispute by **expected date + 3 days**, the money releases to the seller (a silent buyer can't hold it forever).
+- **Money:** no new ledger account. The money stays held (`VENDOR_PENDING`) through the window and moves to `VENDOR_AVAILABLE` on `COMPLETED`, as today. The seller sees "Delivered · releasing in 23h". ("Processing" keeps meaning withdrawals on the way to a bank.)
+- **Orders already shipped** when this goes live keep their old release time.
 
 ---
 
@@ -518,7 +539,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
   - **Any other refund** (buyer cancels after paying, vendor cancels, admin refunds a dispute): **price only**. Kova keeps the service fee, which also covers Paystack's fee.
 - Disputes end in **full release or full refund**. No partial splits.
 - Missed ship deadline → **24h grace** → automatic refund.
-- Auto-release 48h after `max(ship_by, shipped_at)`.
+- Money releases on proof of delivery: **24h after delivery is confirmed** (delivery code or the buyer's tap), at once if the buyer accepts, or **3 days after the expected delivery date** if delivery is never confirmed and there's no dispute (§9.4).
 - All transactions must happen inside Kova.
 
 ---
@@ -546,8 +567,8 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 
 ## 13. Disputes and refunds
 
-- Opened by the buyer from the order page while `SHIPPED`, before auto-release.
-- Reason: `NOT_RECEIVED`, `NOT_AS_DESCRIBED`, `DAMAGED`, `FAKE`. Text note + up to **5 images** (R2).
+- Opened by the buyer from the order page while `SHIPPED`, or while `DELIVERED` within the 24h check window (§9.4).
+- Reason: `NOT_RECEIVED` (only before delivery is confirmed), `NOT_AS_DESCRIBED`, `DAMAGED`, `FAKE`. Text note + up to **5 images** (R2). Admins see the delivery evidence (who entered the code, when).
 - The order goes to `DISPUTED` and auto-release is paused. The **vendor has 48h** to respond (text + images).
 - **Admin decides: full release or full refund.** Target resolution: **72h**. Decision and reason are audit-logged.
 - Returns are not tracked in v1.
@@ -829,7 +850,9 @@ Done: category tree (2026-12-18).
 Owner decisions (2026-12-18): categories are a **two-level** admin-managed tree (category → subcategory; the 12 fixed ones become the top level); a multi-seller cart charges the service fee **per seller order**, exactly as if each were bought alone; **payout account change** is built in this phase (email code + admin review + security email); PWA = **installable + offline page** only. Already done early: search with filters and Load more (§15), SSR public pages.
 - Categories, thumbnails, moderation
 - Search (full-text + trigram, filters, cursor pagination), on the home page alongside the newest listings
+- **Delivery confirmation** (§9.4): shipping details, delivery code, rider link, 24h check window, release on proof
 - Storefronts, buyer profiles (saved addresses), cart with multi-vendor checkout
+- Payout account change (email code + admin review + security email)
 - SSR public pages, PWA
 
 ### Phase 4: Trust
