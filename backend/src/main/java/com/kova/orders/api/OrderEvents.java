@@ -1,0 +1,26 @@
+package com.kova.orders.api;
+
+/**
+ * Events the orders module publishes (outbox → RabbitMQ). Payload: {@code orderId}, {@code vendorId},
+ * {@code buyerId} and, where useful, a {@code reason}. Consumers load details with {@link Orders#find}.
+ */
+public final class OrderEvents {
+
+    public static final String PAID = "order.paid";
+    public static final String PAYMENT_FLAGGED = "order.payment-flagged";
+    public static final String SHIPPED = "order.shipped";
+    public static final String SHIP_OVERDUE = "order.ship-overdue";
+    public static final String COMPLETED = "order.completed";
+    public static final String CANCELLED = "order.cancelled";
+    public static final String EXPIRED = "order.expired";
+    public static final String DISPUTED = "order.disputed";
+    /** Worker asks Paystack for the refund. */
+    public static final String REFUND_REQUESTED = "order.refund-requested";
+    public static final String REFUNDED = "order.refunded";
+    public static final String REFUND_FAILED = "order.refund-failed";
+    public static final String SHIP_REMINDER = "order.ship-reminder";
+    public static final String CONFIRM_REMINDER = "order.confirm-reminder";
+
+    private OrderEvents() {
+    }
+}

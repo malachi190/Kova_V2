@@ -44,8 +44,10 @@ class ApplicationIT extends IntegrationTest {
                         SELECT count(*) FROM information_schema.tables
                         WHERE table_name IN ('outbox', 'processed_messages', 'event_publication', 'users',
                                              'user_roles', 'buyer_profiles', 'refresh_tokens', 'vendor_profiles',
-                                             'audit_log')
+                                             'audit_log', 'ledger_accounts', 'journal_entries', 'journal_lines',
+                                             'account_balances', 'listings', 'listing_images', 'orders', 'order_events',
+                                             'payment_webhook_events', 'shedlock', 'withdrawals', 'disputes', 'dispute_evidence', 'notifications', 'reconciliation_runs')
                         """)
-                .query(Long.class).single()).isEqualTo(9);
+                .query(Long.class).single()).isEqualTo(24);
     }
 }

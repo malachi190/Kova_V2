@@ -37,6 +37,24 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Liveness, readiness and startup dependency checks](#liveness-readiness-and-startup-dependency-checks)
 - [Design tokens, fonts and route groups](#design-tokens-fonts-and-route-groups)
 
+**Phase 2 · Escrow engine**
+- [Double-entry ledger](#double-entry-ledger)
+- [Idempotency keys](#idempotency-keys)
+- [State machines for orders](#state-machines-for-orders)
+- [Escrow and timers](#escrow-and-timers)
+- [Webhooks: verify, store, re-ask](#webhooks-verify-store-re-ask)
+- [Calling a payment provider safely](#calling-a-payment-provider-safely)
+- [Presigned uploads to object storage](#presigned-uploads-to-object-storage)
+- [Reconciliation](#reconciliation)
+- [Events fan out to notifications](#events-fan-out-to-notifications)
+- [Breaking a module cycle](#breaking-a-module-cycle)
+- [Server-rendered first page, client after](#server-rendered-first-page-client-after)
+- [Spring picks beans by their real class](#spring-picks-beans-by-their-real-class)
+- [Search with Postgres: full text + trigrams](#search-with-postgres-full-text--trigrams)
+- [Password reset without leaking accounts](#password-reset-without-leaking-accounts)
+- [Retries and side effects: once per recipient](#retries-and-side-effects-once-per-recipient)
+- [Keyset pagination: "Load more" without limits](#keyset-pagination-load-more-without-limits)
+
 ---
 
 ## Phase 0 · Setup
@@ -153,18 +171,6 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **Keywords to research:** `Argon2id`, `bcrypt vs Argon2`, `password salting`, `timing attack`, `user enumeration`, `account lockout`
 - **Interview angle:** "Passwords use Argon2id, and login takes the same time whether or not the email exists."
 
-### One-time codes: HMAC, TTL and atomic checks
-- **What it is:** 6-digit codes sent by email/SMS. Only 1,000,000 values exist, so a plain hash is reversible; a *keyed* hash (HMAC) with a server secret is not. Redis keys can expire on their own (TTL).
-- **How Kova uses it:** `OtpService` stores `HMAC(purpose|subject|code)` and an attempt count under `otp:<purpose>:<subject>` for 10 minutes. A small Lua script reads, counts and compares in one atomic Redis step, so parallel guesses cannot exceed 5. Codes are sent in the request, never via the outbox, so they are never stored in plain text (ADR 0005). `SecretHasher` does the HMAC.
-- **Keywords to research:** `HMAC`, `pepper`, `Redis TTL`, `Redis Lua scripting`, `atomicity`, `OTP brute force`
-- **Interview angle:** "Codes live 10 minutes as keyed hashes in Redis; checking and counting attempts is a single atomic operation."
-
-### TOTP two-factor codes
-- **What it is:** Time-based One-Time Passwords (RFC 6238): the app and server share a secret; every 30 seconds both compute `HMAC-SHA1(secret, time step)` cut to 6 digits. This is what Google Authenticator shows.
-- **How Kova uses it:** `Totp` implements it (tested against the RFC's own vectors in `TotpTest`). Admins get the secret once from `AdminCli`; it is stored encrypted. Login accepts the previous/current/next step for clock drift, and stores the last used step (`totp_last_step`) so a code cannot be replayed.
-- **Keywords to research:** `TOTP`, `HOTP`, `RFC 6238`, `base32`, `otpauth URI`, `replay attack`, `2FA`
-- **Interview angle:** "Admin sign-in needs a password and an authenticator code, and each code works once."
-
 ### Field encryption with AES-GCM
 - **What it is:** encrypting single columns (like a BVN) before saving them. AES-GCM encrypts *and* authenticates: a tampered value fails to decrypt. A fresh random IV each time means equal values look different.
 - **How Kova uses it:** `FieldEncryptor` stores `base64(version | IV | ciphertext+tag)`. A context string (`vendor.bvn`, `identity.totp`) is bound in as associated data, so a value copied to another column won't decrypt. The BVN is decrypted only in the worker, right before calling the KYC provider; logs show only the last 4 digits.
@@ -218,4 +224,104 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** tokens live in `frontend/src/app/globals.css` (`--forest`, `--leaf`, `--sun`, `--mint`) and are exposed to Tailwind with `@theme inline`, so classes like `bg-forest` work; shadcn's own variables (`--primary`, …) point at the same values. Fonts come from `next/font/google`, which self-hosts and subsets them (no request to Google at runtime). `(site)` pages get the header and footer; `(auth)` pages get the split sign-in layout. See SYSTEM.md §18.1.
 - **Keywords to research:** `design tokens`, `Tailwind v4 @theme`, `CSS custom properties`, `next/font`, `font-display swap`, `Next.js route groups`, `prefers-reduced-motion`, `WCAG contrast`
 - **Interview angle:** "The whole palette is six CSS variables; swapping the brand colour is a one-line change, and contrast was checked against WCAG AA."
+
+---
+
+## Phase 2 · Escrow engine
+
+### Double-entry ledger
+- **What it is:** every money movement is a *journal entry* of two or more lines, debits on one side and credits on the other, that must add up to the same total. Balances are never edited directly; they are the sum of the lines. Money can't appear or vanish, because every kobo taken from one account lands in another.
+- **How Kova uses it:** `com.kova.ledger`. Accounts like `PAYSTACK_CLEARING`, `VENDOR_PENDING` (escrow), `VENDOR_AVAILABLE`, `PLATFORM_FEE_REVENUE`. A payment of ₦26,125 becomes one entry: clearing + Paystack fee on the debit side, vendor pending + Kova fee + payout reserve on the credit side. `LedgerEntries` builds every entry type, so no caller picks sides by hand. Postgres double-checks: a deferred trigger refuses an unbalanced entry at COMMIT, and other triggers make the journal append-only. See SYSTEM.md §10.
+- **Keywords to research:** `double-entry bookkeeping`, `debit and credit normal balance`, `journal entry`, `trial balance`, `chart of accounts`, `append-only ledger`, `deferred constraint trigger`
+- **Interview angle:** "Wallet balances aren't a column someone updates; they're derived from an append-only journal where every entry balances, enforced in code and by a database trigger. A bug can't silently create money."
+
+### Idempotency keys
+- **What it is:** an *idempotent* operation gives the same result whether it runs once or five times. An idempotency key is a unique name for one intended action; the second attempt with the same key returns the first result instead of acting again.
+- **How Kova uses it:** Three places. Ledger entries carry `idempotency_key` (`buyer-paid:<order>`, `release:<order>`) with a UNIQUE constraint, so a redelivered message can't book a payment twice. Withdrawals take an `Idempotency-Key` header: a double-tap on "Withdraw" returns the same withdrawal. Paystack calls use our reference (order ref, withdrawal id), so a retried transfer is recognised as a duplicate by Paystack.
+- **Keywords to research:** `idempotency key`, `Idempotency-Key header (Stripe)`, `at-least-once delivery`, `exactly-once effect`, `INSERT … ON CONFLICT DO NOTHING`, `retry safety`
+- **Interview angle:** "The network can always fail after the work is done but before the answer arrives, so every money action has a key; retrying is safe by design rather than by luck."
+
+### State machines for orders
+- **What it is:** a *state machine* lists the states a thing can be in and the only moves allowed between them. Anything else is refused, which turns a whole class of bugs ("shipped an order that was refunded") into a clear error.
+- **How Kova uses it:** `orders.domain.OrderStatus` holds an `ALLOWED` map (PAID → SHIPPED, SHIP_OVERDUE, REFUNDING; SHIPPED → COMPLETED, DISPUTED …). `Order.moveTo` checks it. Every move happens in one transaction with the order row locked (`SELECT … FOR UPDATE`): change state, write `order_events` history, write the outbox event, post the ledger entry. No library, just an enum and a map.
+- **Keywords to research:** `finite state machine`, `state transition table`, `pessimistic locking`, `SELECT FOR UPDATE`, `optimistic locking @Version`, `event history / audit trail`
+- **Interview angle:** "The order's lifecycle is a table, not scattered if-statements; an illegal move fails loudly, and each move is atomic with its money and its event."
+
+### Escrow and timers
+- **What it is:** *escrow* means a neutral party holds the money until both sides have done their part. Timers make sure nothing waits forever: a seller who never ships, or a buyer who never confirms.
+- **How Kova uses it:** Paid money sits in `VENDOR_PENDING`. The seller has the delivery window (from payment) to ship, plus 24 h grace, or the buyer is refunded automatically. After shipping the buyer has 48 h to confirm or open a dispute; then the money is released anyway. Deadlines are columns on the order (`ship_by`, `grace_until`, `auto_release_at`), and `OrderSweeper` jobs act on due rows every minute.
+- **Keywords to research:** `escrow`, `deadline columns vs delayed messages`, `sweeper / reaper job`, `scheduled tasks`, `ShedLock`, `cron time zones`
+- **Interview angle:** "Every state that waits on a person has a deadline stored on the row; a minute-by-minute sweeper moves stuck orders on, so money is never stuck."
+
+### Webhooks: verify, store, re-ask
+- **What it is:** a *webhook* is the payment provider calling you when something happens. It can arrive twice, late, out of order, or be forged, so you check the signature, store it, answer fast, and do the real work later.
+- **How Kova uses it:** `PaystackWebhookController` checks `x-paystack-signature` (HMAC-SHA512 of the raw body with the secret key), saves the event in `payment_webhook_events` with a dedup key, writes an outbox event and returns 200. A worker then **asks Paystack directly** (Verify Transaction, transfer status) and acts on that answer, not on the webhook body. The buyer's return page calls the same verify, so an order is paid even if the webhook never arrives (e.g. on localhost).
+- **Keywords to research:** `webhook signature HMAC`, `constant-time comparison`, `replay`, `at-least-once webhooks`, `inbox pattern`, `verify transaction API`, `never trust the redirect`
+- **Interview angle:** "A webhook is a hint, not a fact. We authenticate it, record it, then confirm with the provider before money moves."
+
+### Calling a payment provider safely
+- **What it is:** external calls can hang, fail, or succeed without telling you. Safe clients set timeouts, never hold a database transaction open while waiting, and only retry calls that are safe to repeat.
+- **How Kova uses it:** `PaystackClient` uses connect/read timeouts (5 s / 20 s). Orders and withdrawals are saved first (one transaction), Paystack is called **after** commit, then the result is saved in a second transaction. Unknown outcomes (timeout) are resolved by the stuck-refund / stuck-withdrawal jobs, which ask for the status. A refund first checks whether one already exists. A down provider turns into 503 `PAYMENT_PROVIDER_UNAVAILABLE`.
+- **Keywords to research:** `timeouts connect vs read`, `don't call remote services inside a DB transaction`, `unknown outcome`, `retry only idempotent calls`, `circuit breaker`, `HTTP 503`
+- **Interview angle:** "I never hold a row lock while waiting on Paystack, and every call that might be retried is either read-only or keyed so a repeat is harmless."
+
+### Presigned uploads to object storage
+- **What it is:** a *presigned URL* is a short-lived link the server signs that lets the browser upload one file directly to storage (S3/R2) without the file passing through your API or the browser ever seeing your keys.
+- **How Kova uses it:** `POST /vendor/listings/{id}/photos/uploads` returns a 10-minute `PUT` URL for a key under `listings/<id>/`. The browser uploads straight to Cloudflare R2. Then the app tells the API the key; the server `HEAD`s the object to check it exists, its type (jpeg/png/webp) and size (≤ 5 MB) before attaching it. R2 speaks the S3 API, so it's the AWS SDK with a different endpoint. Dispute photos work the same way.
+- **Keywords to research:** `presigned URL`, `S3 API`, `Cloudflare R2`, `CORS for direct uploads`, `HEAD object`, `content-type validation`, `object key design`
+- **Interview angle:** "Big files skip the API entirely; the server only signs a narrow permission and validates the result afterwards."
+
+### Reconciliation
+- **What it is:** checking your own records against an independent source (and against themselves) on a schedule, so mistakes are found by you, the same day, instead of by an angry user months later.
+- **How Kova uses it:** `admin.application.Reconciliation` runs at 02:00 Lagos: debits = credits; each stored balance equals its journal lines; total escrow in the ledger = price of all orders still holding money; what Paystack says it collected yesterday = what we booked. Results go to `reconciliation_runs` and any problem is logged as `ALERT`, which the log-based alert picks up.
+- **Keywords to research:** `reconciliation`, `ledger invariants`, `settlement report`, `three-way match`, `drift detection`, `alerting on logs`
+- **Interview angle:** "Correct code is the first line of defence; a nightly reconciliation that compares against Paystack is the second, and it's cheap."
+
+### Events fan out to notifications
+- **What it is:** one event can have many listeners. Each listener gets its own queue, so a slow or broken one never holds back the others.
+- **How Kova uses it:** Order, wallet and dispute events (from the outbox) feed two consumers: `notifications.in-app` writes the bell rows, `notifications.email` sends emails. `ActivityMessages` decides who hears what, in one place. Emails use one React Email template (`notice`) exported to Thymeleaf with loops (`th:each`) and conditions (`th:if`). PDF receipts are made only when someone clicks (Thymeleaf XHTML → Flying Saucer → PDF), so nothing is stored.
+- **Keywords to research:** `pub/sub fan-out`, `one queue per consumer`, `topic exchange routing keys`, `notification preferences`, `HTML to PDF`, `Flying Saucer / OpenPDF`
+- **Interview angle:** "The order code just emits `order.paid`; it doesn't know emails or the bell exist. Adding SMS later is a third consumer, not a change to orders."
+
+### Breaking a module cycle
+- **What it is:** a *dependency cycle* is A → B → … → A between modules. It means none of them can be understood or changed alone. Spring Modulith's test fails the build when one appears.
+- **How Kova uses it:** Adding receipts made notifications read orders, orders read catalog, catalog read vendor, vendor read identity, and identity called notifications to send codes: a cycle. The fix was to move the small `Notifier` interface into `shared.notify`. Identity now depends on an interface in the shared kernel; notifications implements it. Same trick as the `Cleanup` interface for the nightly job.
+- **Keywords to research:** `dependency inversion principle`, `acyclic dependencies principle`, `Spring Modulith verify()`, `ArchUnit`, `shared kernel`
+- **Interview angle:** "When a cycle appears I look for the one call that points the wrong way and invert it with an interface owned by the lower layer."
+
+### Server-rendered first page, client after
+- **What it is:** the server sends a page that already contains the content (good for slow phones, link previews and search engines), and the browser takes over from there for anything interactive or signed-in.
+- **How Kova uses it:** the home page's *Just listed* grid and `/listings/[id]` are fetched on the server (`lib/server/public-api.ts`) inside `<Suspense>`, so the hero shows instantly and the grid streams in. That first page is handed to a client component as TanStack Query `initialData`; *Show more* then fetches the next cursor page from the browser. Signed-in pages (orders, seller, admin) are client components, because the access token lives only in browser memory (ADR 0004).
+- **Keywords to research:** `SSR vs CSR`, `React Server Components`, `Suspense streaming`, `Next.js Cache Components`, `TanStack Query initialData`, `useInfiniteQuery`, `cursor pagination`
+- **Interview angle:** "Public pages render on the server for speed and SEO; private pages render in the browser where the token is. The same API serves both."
+
+### Spring picks beans by their real class
+- **What it is:** when Spring injects an interface, it looks at every bean's *actual* class, not the return type written on the `@Bean` method. One object that implements two interfaces counts for both.
+- **How Kova uses it:** `PaystackClient` implements `PaymentGateway` and `PayoutGateway`. Locally, payments are real Paystack but payouts are simulated, and the app refused to start: two payout gateways. The tests never caught it because they simulate both; the smoke test did. Fix: each `@Bean` wraps the client in a small class that implements only its own interface (`PaymentsConfig`), and `PaymentsConfigTest` starts the config with every provider mix.
+- **Keywords to research:** `Spring bean resolution by type`, `NoUniqueBeanDefinitionException`, `@Primary vs @Qualifier`, `ApplicationContextRunner`, `adapter / decorator pattern`, `interface segregation`
+- **Interview angle:** "Tests passed but the real configuration didn't start; I added a test that boots each provider combination, because config bugs hide where tests use different settings from production."
+
+### Search with Postgres: full text + trigrams
+- **What it is:** *full-text search* turns text into normalised words ("phones" → "phone") and finds rows containing the searched words, ranked by how well they match. *Trigrams* cut words into 3-letter pieces ("jacket" → jac, ack, cke, ket…) and compare how many pieces two words share, which forgives typos.
+- **How Kova uses it:** `listings.search_vector` is a generated `tsvector` (title words weigh more than description words) with a GIN index. `ListingSearch` matches `search_vector @@ websearch_to_tsquery(q)` **or** `q <% title` (trigram word similarity, GIN index with `gin_trgm_ops`), and sorts by `ts_rank + word_similarity`. The typo threshold is lowered to 0.4 with `set_config(..., true)`, which lasts only for that transaction. Filters are added to the WHERE clause only when given, always as bound parameters. No separate search server (Elasticsearch) until Kova outgrows this.
+- **Keywords to research:** `tsvector / tsquery`, `websearch_to_tsquery`, `ts_rank`, `GIN index`, `generated columns`, `pg_trgm`, `word_similarity`, `SQL injection and bound parameters`, `offset vs keyset pagination`
+- **Interview angle:** "Postgres already does good search with ranking and typo tolerance; I'd move to a search engine only when relevance tuning or scale demand it, not on day one."
+
+### Password reset without leaking accounts
+- **What it is:** a forgot-password flow proves you own the email (a short-lived code), then lets you set a new password. Done carelessly it tells strangers which emails have accounts ("no account found") or leaves an attacker signed in after the owner resets.
+- **How Kova uses it:** `/auth/password/forgot` always answers the same 202, and only actually emails eligible accounts (sellers; not buyers, who have no password, and not admins, whose 2FA an email must not bypass). The code is the same hashed, single-use, 5-guess, 10-minute OTP as sign-in, but its own purpose, so a sign-in code can't reset a password. On reset every refresh token is revoked (all other devices signed out), the lockout is cleared, and a "Your Kova password was changed" email goes out through the outbox, so the real owner finds out even if someone else did it.
+- **Keywords to research:** `account enumeration`, `OWASP Forgot Password Cheat Sheet`, `session invalidation after password change`, `security notification emails`, `rate limiting`, `timing side channel`
+- **Interview angle:** "Same response whether or not the account exists, single-use expiring code, revoke all sessions after the change. One gap I know of: sending the email takes time, so response timing can still hint; moving the send off the request fixes that."
+
+### Retries and side effects: once per recipient
+- **What it is:** a retry repeats *everything* the handler did. Database writes roll back, so repeating them is safe; an email that already went out can't be taken back. So each outside action needs its own "already done?" record, saved separately from the work that might roll back.
+- **How Kova uses it:** one `order.paid` event emails the buyer and the seller. A seller address Resend refused (`550`) made the event retry, and the buyer got the same email 4 times. Now `SentEmails` writes a row per recipient in its own transaction (`REQUIRES_NEW`) after each send and checks it first, so a retry only re-sends what failed. Permanent refusals (SMTP 5xx) are not retried at all; temporary ones (4xx, timeouts) are.
+- **Keywords to research:** `idempotency key`, `at-least-once delivery`, `exactly-once is a myth`, `REQUIRES_NEW propagation`, `SMTP reply codes 4xx vs 5xx`, `poison message`
+- **Interview angle:** "Messaging gives at-least-once delivery, so every side effect must be idempotent, and the dedupe record has to be as fine-grained as the side effect: per recipient, not per event."
+
+### Keyset pagination: "Load more" without limits
+- **What it is:** two ways to fetch page N. *Offset* ("skip 500, take 50") makes the database walk past every skipped row, and rows shift when new ones arrive (you see duplicates or miss some). *Keyset* ("give me 50 older than the last one I saw") jumps straight there with an index and never shifts. The position travels as an opaque *cursor*.
+- **How Kova uses it:** `shared.web.Cursor` encodes the last row's sort values (e.g. `created_at|id`). Order lists use `WHERE (created_at, id) < (:t, :id) ORDER BY created_at DESC, id DESC`; the id breaks ties so no two rows share a position. Listing search adds "sold out last" and the sort key (price or publish time) to the cursor, using an OR-chain because the columns sort in different directions. "Best match" can't be keyset-paged (its score isn't stored), so its cursor holds an offset. Search moved to the database too: filtering only the rows already loaded in the browser silently misses everything else.
+- **Keywords to research:** `keyset pagination`, `seek method`, `cursor-based pagination`, `row value comparison`, `OFFSET performance`, `stable sort tie-breaker`
+- **Interview angle:** "Offset pagination gets slower and less correct as you go deeper; keyset with a unique tie-breaker is O(page size) at any depth. Cursors are opaque so the server can change how they work."
 

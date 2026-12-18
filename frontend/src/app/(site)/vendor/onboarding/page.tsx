@@ -1,11 +1,13 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { Check, Fingerprint, Hash, Landmark, Loader2, Lock, PartyPopper, Store } from "lucide-react";
+import { Check, Fingerprint, Hash, Landmark, Loader2, Lock, PartyPopper, Plus, Store } from "lucide-react";
+import Link from "next/link";
 import { useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { ErrorAlert, Field, SubmitButton, formValues } from "@/components/form";
 import { PageLoading, RequireAuth } from "@/components/require-auth";
+import { buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { api, describe } from "@/lib/api/client";
 import { keys, useBanks, useMe, useVendorProfile } from "@/lib/api/queries";
@@ -62,7 +64,7 @@ function Onboarding() {
       </header>
 
       {done === 3 ? (
-        <section className="flex animate-rise items-center gap-4 rounded-3xl bg-forest p-6 text-white">
+        <section className="flex animate-rise flex-wrap items-center gap-4 rounded-3xl bg-forest p-6 text-white">
           <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-sun text-forest">
             <PartyPopper className="size-6" />
           </span>
@@ -70,6 +72,9 @@ function Onboarding() {
             <h2 className="text-xl font-bold">You&apos;re ready to sell</h2>
             <p className="text-white/75">Your store is verified and your payouts are set up.</p>
           </div>
+          <Link href="/seller/listings/new" className={buttonVariants({ variant: "sun", className: "w-full sm:ml-auto sm:w-auto" })}>
+            <Plus data-icon="inline-start" /> List your first item
+          </Link>
         </section>
       ) : null}
 

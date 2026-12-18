@@ -12,4 +12,7 @@ public interface UserDirectory {
     }
 
     Optional<UserSummary> find(UUID userId);
+
+    /** Exact email (any case); empty when there's no such user or it isn't an email. */
+    Optional<UserSummary> findByEmail(String email);
 }

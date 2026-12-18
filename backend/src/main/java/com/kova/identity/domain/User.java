@@ -126,6 +126,17 @@ public class User {
         touch(now);
     }
 
+    /** Forgot password: a new password, and any lock from failed attempts is lifted. */
+    public void resetPassword(String passwordHash, Instant now) {
+        if (!hasPassword()) {
+            throw new IllegalStateException("Account signs in without a password");
+        }
+        this.passwordHash = passwordHash;
+        this.failedLogins = 0;
+        this.lockedUntil = null;
+        touch(now);
+    }
+
     public void grant(Role role, Instant now) {
         if (roles.add(role)) {
             touch(now);

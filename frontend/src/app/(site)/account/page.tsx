@@ -49,15 +49,15 @@ function Account() {
 
       {isVendor ? (
         <Link
-          href="/vendor/onboarding"
+          href="/seller"
           className="group flex items-center gap-4 rounded-3xl bg-forest p-6 text-white transition-transform hover:-translate-y-0.5"
         >
           <span className="grid size-12 place-items-center rounded-2xl bg-sun text-forest">
             <Store className="size-6" />
           </span>
           <span className="flex-1">
-            <span className="block font-display text-lg font-bold">Your store</span>
-            <span className="text-white/75">Set up, verification and payouts</span>
+            <span className="block font-display text-lg font-bold">Seller dashboard</span>
+            <span className="text-white/75">Listings, orders, wallet and payouts</span>
           </span>
           <ArrowRight className="size-5 transition-transform group-hover:translate-x-1" />
         </Link>

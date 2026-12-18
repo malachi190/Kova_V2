@@ -30,6 +30,12 @@ public final class AuthDtos {
     public record EmailRequest(@NotBlank @Email @Size(max = 254) String email) {
     }
 
+    public record PasswordResetRequest(
+            @NotBlank @Email @Size(max = 254) String email,
+            @NotBlank @Pattern(regexp = "\\d{6}", message = "6 digits.") String code,
+            @NotBlank @Size(min = 10, max = 128, message = PASSWORD_RULE) String newPassword) {
+    }
+
     public record LoginRequest(
             @NotBlank @Email @Size(max = 254) String email,
             @NotBlank @Size(max = 128) String password) {

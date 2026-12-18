@@ -1,0 +1,257 @@
+package com.kova.notifications.application;
+
+import com.kova.disputes.api.DisputeEvents;
+import com.kova.identity.api.IdentityEvents;
+import com.kova.identity.api.UserDirectory;
+import com.kova.orders.api.OrderEvents;
+import com.kova.orders.api.Orders;
+import com.kova.orders.api.Orders.OrderSummary;
+import com.kova.shared.messaging.EventEnvelope;
+import com.kova.shared.money.Money;
+import com.kova.vendor.api.VendorDirectory;
+import com.kova.wallet.api.WalletEvents;
+import java.time.Instant;
+import java.time.ZoneId;
+import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Locale;
+import java.util.Map;
+import java.util.UUID;
+import org.jspecify.annotations.Nullable;
+import org.springframework.stereotype.Component;
+import tools.jackson.databind.JsonNode;
+
+/**
+ * What to tell whom when something happens to an order, a withdrawal or a dispute. One event can
+ * produce messages for the buyer and the seller; each is shown in the bell, and the important ones
+ * are also emailed. Wording follows the product voice (SYSTEM.md §18.1): plain, short, reassuring.
+ */
+@Component
+public class ActivityMessages {
+
+    static final ZoneId LAGOS = ZoneId.of("Africa/Lagos");
+    static final DateTimeFormatter WHEN = DateTimeFormatter.ofPattern("EEE d MMM, h:mm a", Locale.ENGLISH).withZone(LAGOS);
+
+    /** One message to one user. {@code email} = also send it by email (subject = title). */
+    public record Message(UUID userId, String kind, String title, String body, String link, boolean email,
+                          String pill, Map<String, String> rows, String ctaLabel, @Nullable String secondaryLabel,
+                          @Nullable String secondaryLink) {
+    }
+
+    private final Orders orders;
+    private final VendorDirectory vendors;
+    private final UserDirectory users;
+
+    ActivityMessages(Orders orders, VendorDirectory vendors, UserDirectory users) {
+        this.orders = orders;
+        this.vendors = vendors;
+        this.users = users;
+    }
+
+    public List<Message> of(EventEnvelope event) {
+        JsonNode p = event.payload();
+        String type = event.type();
+        if (type.startsWith("wallet.")) {
+            return wallet(type, p);
+        }
+        if (type.equals(IdentityEvents.PASSWORD_CHANGED)) {
+            return List.of(passwordChanged(p));
+        }
+        UUID orderId = UUID.fromString(p.get("orderId").asString());
+        OrderSummary o = orders.find(orderId).orElse(null);
+        if (o == null) {
+            return List.of();
+        }
+        UUID seller = vendors.find(o.vendorId()).map(VendorDirectory.VendorSummary::userId).orElse(null);
+        String store = vendors.find(o.vendorId()).map(VendorDirectory.VendorSummary::storeName).orElse("The seller");
+        String buyerLink = "/orders/" + o.id();
+        String sellerLink = "/seller/orders/" + o.id();
+        List<Message> out = new ArrayList<>();
+        Map<String, String> rows = rows(o);
+
+        switch (type) {
+            case OrderEvents.PAID -> {
+                rows.put("Ship by", when(o.shipBy()));
+                out.add(new Message(o.buyerId(), type, "Payment received: your money is safe",
+                        "We've got your " + o.total() + ". " + store + " ships by " + when(o.shipBy())
+                                + ", and the money only reaches them after you confirm delivery.",
+                        buyerLink, true, "Payment received", rows, "View your order", "Download receipt (PDF)",
+                        buyerLink + "/receipt"));
+                if (seller != null) {
+                    out.add(new Message(seller, type, "New order: " + o.title(),
+                            "A buyer paid " + o.price() + " for " + o.title() + ". It's held safely by Kova. Ship by "
+                                    + when(o.shipBy()) + " and mark it shipped.",
+                            sellerLink, true, "New order", rows(o, "Ship by", when(o.shipBy())), "Ship this order", null, null));
+                }
+            }
+            case OrderEvents.PAYMENT_FLAGGED -> out.add(new Message(o.buyerId(), type, "We're checking your payment",
+                    "The amount we received doesn't match your order, so we've paused it. Our team will sort it out and contact you.",
+                    buyerLink, true, "Payment under review", rows, "View your order", null, null));
+            case OrderEvents.SHIPPED -> out.add(new Message(o.buyerId(), type, "Your order is on its way",
+                    store + " has shipped " + o.title() + (o.trackingNote() == null ? "." : " (" + o.trackingNote() + ").")
+                            + " When it arrives, confirm delivery. Something wrong? Report it before " + when(o.autoReleaseAt()) + ".",
+                    buyerLink, true, "Shipped", rows(o, "Confirm by", when(o.autoReleaseAt())), "Track your order", null, null));
+            case OrderEvents.SHIP_OVERDUE -> {
+                if (seller != null) {
+                    out.add(new Message(seller, type, "Ship today or the order is refunded",
+                            "You missed the ship-by date for " + o.title() + ". Ship and mark it shipped before "
+                                    + when(o.graceUntil()) + ", or the buyer gets an automatic refund.",
+                            sellerLink, true, "Ship-by date missed", rows(o, "Last chance", when(o.graceUntil())), "Ship this order", null, null));
+                }
+                out.add(new Message(o.buyerId(), type, "Your order is running late",
+                        store + " hasn't shipped yet. If they don't ship by " + when(o.graceUntil())
+                                + ", you'll get your money back automatically.",
+                        buyerLink, false, "Running late", rows, "View your order", null, null));
+            }
+            case OrderEvents.COMPLETED -> {
+                if (seller != null) {
+                    out.add(new Message(seller, type, o.price() + " is in your wallet",
+                            "The money for " + o.title() + " has been released. You can withdraw it to your bank.",
+                            "/seller/wallet", true, "Money released", rows(o, "Released", o.price().toString()), "Go to your wallet", null, null));
+                }
+                out.add(new Message(o.buyerId(), type, "Order complete",
+                        "Thanks for shopping safely. " + o.title() + " is complete.", buyerLink, false, "Complete", rows,
+                        "View your order", null, null));
+            }
+            case OrderEvents.EXPIRED -> out.add(new Message(o.buyerId(), type, "Your checkout expired",
+                    "We didn't receive payment for " + o.title() + " in time, so the item went back on sale.",
+                    "/listings/" + o.listingId(), false, "Expired", rows, "See the listing", null, null));
+            case OrderEvents.REFUND_REQUESTED -> {
+                out.add(new Message(o.buyerId(), type, "Your refund is on its way",
+                        "Order " + o.ref() + " was cancelled (" + reason(p, o) + "). We've asked our payment provider to refund "
+                                + money(o.refundAmountKobo()) + ".",
+                        buyerLink, false, "Refund started", rows, "View your order", null, null));
+                if (seller != null && o.paidAt() != null) {
+                    out.add(new Message(seller, type, "Order cancelled: " + o.title(),
+                            "Order " + o.ref() + " was cancelled (" + reason(p, o) + "). The buyer is being refunded.",
+                            sellerLink, false, "Cancelled", rows, "View order", null, null));
+                }
+            }
+            case OrderEvents.REFUNDED -> out.add(new Message(o.buyerId(), type, "Refund sent: " + money(o.refundAmountKobo()),
+                    "Your refund for " + o.title() + " has been sent. Banks can take a few days to show it.",
+                    buyerLink, true, "Refunded", rows(o, "Refunded", money(o.refundAmountKobo())), "View your order", null, null));
+            case OrderEvents.REFUND_FAILED -> out.add(new Message(o.buyerId(), type, "We're working on your refund",
+                    "Our payment provider couldn't complete your refund yet. Our team is on it; you don't need to do anything.",
+                    buyerLink, true, "Refund delayed", rows, "View your order", null, null));
+            case OrderEvents.SHIP_REMINDER -> {
+                if (seller != null) {
+                    out.add(new Message(seller, type, "Reminder: ship " + o.title(),
+                            "Ship by " + when(o.shipBy()) + " to keep your order on track.", sellerLink, true, "Ship soon",
+                            rows(o, "Ship by", when(o.shipBy())), "Ship this order", null, null));
+                }
+            }
+            case OrderEvents.CONFIRM_REMINDER -> out.add(new Message(o.buyerId(), type, "Did your order arrive?",
+                    "If " + o.title() + " arrived as described, confirm delivery. If not, report a problem before "
+                            + when(o.autoReleaseAt()) + ", when the money goes to the seller.",
+                    buyerLink, true, "Action needed", rows(o, "Confirm by", when(o.autoReleaseAt())), "Confirm or report a problem", null, null));
+            case DisputeEvents.OPENED -> {
+                if (seller != null) {
+                    out.add(new Message(seller, type, "A buyer reported a problem",
+                            "The buyer of " + o.title() + " opened a dispute. Respond within 48 hours with your side and any photos.",
+                            sellerLink, true, "Dispute opened", rows, "Respond now", null, null));
+                }
+                out.add(new Message(o.buyerId(), type, "We've received your report",
+                        "The money for " + o.title() + " stays held while we look into it. The seller has 48 hours to respond.",
+                        buyerLink, false, "Dispute opened", rows, "View your order", null, null));
+            }
+            case DisputeEvents.RESPONDED -> out.add(new Message(o.buyerId(), type, "The seller responded",
+                    store + " responded to your report. Kova will now decide.", buyerLink, false, "Under review", rows,
+                    "View your order", null, null));
+            case DisputeEvents.ESCALATED -> out.add(new Message(o.buyerId(), type, "Kova is reviewing your report",
+                    "The seller didn't respond in time. Our team will decide.", buyerLink, false, "Under review", rows,
+                    "View your order", null, null));
+            case DisputeEvents.RESOLVED -> {
+                boolean released = "RELEASED_TO_SELLER".equals(p.path("resolution").asString(""));
+                out.add(new Message(o.buyerId(), type, released ? "Dispute closed: payment released" : "Dispute closed: you'll be refunded",
+                        released ? "After reviewing the case, Kova released the payment to the seller."
+                                : "After reviewing the case, Kova is refunding " + o.price() + " to you.",
+                        buyerLink, true, "Dispute resolved", rows, "View your order", null, null));
+                if (seller != null) {
+                    out.add(new Message(seller, type, released ? "Dispute closed in your favour" : "Dispute closed: buyer refunded",
+                            released ? o.price() + " has been released to your wallet."
+                                    : "After reviewing the case, Kova refunded the buyer.",
+                            sellerLink, true, "Dispute resolved", rows, "View order", null, null));
+                }
+            }
+            default -> {
+                // nothing to tell
+            }
+        }
+        return out;
+    }
+
+    private List<Message> wallet(String type, JsonNode p) {
+        UUID vendorId = UUID.fromString(p.get("vendorId").asString());
+        UUID seller = vendors.find(vendorId).map(VendorDirectory.VendorSummary::userId).orElse(null);
+        if (seller == null) {
+            return List.of();
+        }
+        String amount = Money.ofKobo(p.get("amountKobo").asLong()).toString();
+        Map<String, String> rows = new LinkedHashMap<>(Map.of("Amount", amount));
+        String reason = p.path("reason").asString("");
+        Message m = switch (type) {
+            case WalletEvents.WITHDRAWAL_SUCCEEDED -> new Message(seller, type, amount + " is on its way to your bank",
+                    "Your withdrawal was sent. Most banks show it within minutes.", "/seller/wallet", true, "Withdrawal sent",
+                    rows, "Go to your wallet", null, null);
+            case WalletEvents.WITHDRAWAL_FAILED, WalletEvents.WITHDRAWAL_REVERSED -> new Message(seller, type,
+                    "Your withdrawal didn't go through", reason + ". The " + amount + " is back in your Available balance.",
+                    "/seller/wallet", true, "Withdrawal failed", rows, "Go to your wallet", null, null);
+            case WalletEvents.WITHDRAWAL_REJECTED -> new Message(seller, type, "Your withdrawal was declined",
+                    "Kova declined this withdrawal (" + reason + "). The " + amount + " is back in your Available balance.",
+                    "/seller/wallet", true, "Withdrawal declined", rows, "Go to your wallet", null, null);
+            case WalletEvents.WITHDRAWAL_AWAITING_APPROVAL -> new Message(seller, type, "Your withdrawal is being reviewed",
+                    "Withdrawals over ₦500,000 get a quick check by our team before they're sent.", "/seller/wallet", false,
+                    "In review", rows, "Go to your wallet", null, null);
+            default -> null;
+        };
+        return m == null ? List.of() : List.of(m);
+    }
+
+    /** A security notice: always emailed, so the owner hears about it even if someone else did it. */
+    private Message passwordChanged(JsonNode p) {
+        UUID userId = UUID.fromString(p.get("userId").asString());
+        String when = WHEN.format(Instant.parse(p.get("changedAt").asString()));
+        Map<String, String> rows = new LinkedHashMap<>();
+        rows.put("When", when + " (Lagos time)");
+        rows.put("How", "Forgot password, with a code sent to this email");
+        return new Message(userId, IdentityEvents.PASSWORD_CHANGED, "Your Kova password was changed",
+                "Your password was just reset, and you were signed out everywhere else. If this was you, there's nothing "
+                        + "to do. If it wasn't, reset your password right away: that signs out whoever did it.",
+                "/vendor/forgot-password", true, "Security", rows, "Reset your password", null, null);
+    }
+
+    public String email(UUID userId) {
+        return users.find(userId).map(UserDirectory.UserSummary::email).orElse(null);
+    }
+
+    private static Map<String, String> rows(OrderSummary o) {
+        Map<String, String> rows = new LinkedHashMap<>();
+        rows.put("Order", o.ref());
+        rows.put("Item", o.quantity() > 1 ? o.quantity() + " × " + o.title() : o.title());
+        rows.put("Total", o.total().toString());
+        return rows;
+    }
+
+    private static Map<String, String> rows(OrderSummary o, String label, String value) {
+        Map<String, String> rows = new LinkedHashMap<>();
+        rows.put("Order", o.ref());
+        rows.put("Item", o.quantity() > 1 ? o.quantity() + " × " + o.title() : o.title());
+        rows.put(label, value);
+        return rows;
+    }
+
+    private static String reason(JsonNode p, OrderSummary o) {
+        String r = p.path("reason").asString(o.closeReason() == null ? "" : o.closeReason());
+        return r.isBlank() ? "cancelled" : Character.toLowerCase(r.charAt(0)) + r.substring(1);
+    }
+
+    static String when(@Nullable Instant t) {
+        return t == null ? "soon" : WHEN.format(t);
+    }
+
+    private static String money(@Nullable Long kobo) {
+        return kobo == null ? "your money" : Money.ofKobo(kobo).toString();
+    }
+}

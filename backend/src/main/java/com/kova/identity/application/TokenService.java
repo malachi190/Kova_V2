@@ -91,6 +91,12 @@ public class TokenService {
         return issue(user, token.familyId()); // fresh roles, e.g. after "Become a seller"
     }
 
+    /** Signs the user out everywhere (refresh tokens; access tokens still run out within minutes). */
+    @Transactional
+    public void revokeAll(UUID userId, String reason) {
+        refreshTokens.revokeAllForUser(userId, clock.instant(), reason);
+    }
+
     /** Sign out this session (its whole family). Unknown tokens are ignored: sign-out always succeeds. */
     @Transactional
     public void revoke(String presentedToken) {

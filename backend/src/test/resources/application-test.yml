@@ -29,7 +29,13 @@ kova:
       refresh:    { capacity: 10000, period: 1m }
       kyc-submit: { capacity: 10000, period: 1m }
       bank-set:   { capacity: 10000, period: 1m }
+      checkout:   { capacity: 10000, period: 1m }
+      withdraw:   { capacity: 10000, period: 1m }
       test-tight: { capacity: 2, period: 1h }
+  jobs:
+    enabled: false                # tests run the job logic directly, after moving timestamps
+  payments:
+    secret-key: sk_test_kova_integration_tests_only   # signs webhooks in tests; the gateways are simulated
   kyc:
     simulated-failures: true      # last digit of BVN / account number picks failures (SYSTEM.md §8.4)
   banking:

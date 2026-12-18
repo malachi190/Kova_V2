@@ -23,6 +23,10 @@
         <jqwik.version>1.10.2</jqwik.version>
         <bucket4j.version>8.23.0</bucket4j.version>
         <bouncycastle.version>1.87</bouncycastle.version>
+        <awssdk.version>2.59.16</awssdk.version>
+        <shedlock.version>7.12.0</shedlock.version>
+        <flying-saucer.version>10.8.0</flying-saucer.version>
+        <wiremock.version>3.13.2</wiremock.version>
     </properties>
 
     <dependencies>
@@ -207,10 +211,64 @@
             <version>${jqwik.version}</version>
             <scope>test</scope>
         </dependency>
+
+        <!-- Object storage: Cloudflare R2 through the S3 API (presigned uploads). JDK HTTP client, no Netty -->
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>s3</artifactId>
+            <exclusions>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>netty-nio-client</artifactId>
+                </exclusion>
+                <exclusion>
+                    <groupId>software.amazon.awssdk</groupId>
+                    <artifactId>apache-client</artifactId>
+                </exclusion>
+            </exclusions>
+        </dependency>
+        <dependency>
+            <groupId>software.amazon.awssdk</groupId>
+            <artifactId>url-connection-client</artifactId>
+        </dependency>
+
+        <!-- Scheduled jobs run once across workers -->
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-spring</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+        <dependency>
+            <groupId>net.javacrumbs.shedlock</groupId>
+            <artifactId>shedlock-provider-jdbc-template</artifactId>
+            <version>${shedlock.version}</version>
+        </dependency>
+
+        <!-- PDF receipts: XHTML (Thymeleaf) rendered with OpenPDF -->
+        <dependency>
+            <groupId>org.xhtmlrenderer</groupId>
+            <artifactId>flying-saucer-pdf</artifactId>
+            <version>${flying-saucer.version}</version>
+        </dependency>
+
+        <!-- Fakes Paystack in tests -->
+        <dependency>
+            <groupId>org.wiremock</groupId>
+            <artifactId>wiremock-standalone</artifactId>
+            <version>${wiremock.version}</version>
+            <scope>test</scope>
+        </dependency>
     </dependencies>
 
     <dependencyManagement>
         <dependencies>
+            <dependency>
+                <groupId>software.amazon.awssdk</groupId>
+                <artifactId>bom</artifactId>
+                <version>${awssdk.version}</version>
+                <type>pom</type>
+                <scope>import</scope>
+            </dependency>
             <dependency>
                 <groupId>org.springframework.modulith</groupId>
                 <artifactId>spring-modulith-bom</artifactId>
@@ -241,4 +299,38 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+            Create an admin account (prints a password and an authenticator key once):
+              ./mvnw -q -Pcreate-admin                      asks for the email
+              ./mvnw -q -Pcreate-admin -Demail=you@kova.ng  no question
+            Runs the app with the cli + local profiles: no web server, exits when done.
+        -->
+        <profile>
+            <id>create-admin</id>
+            <properties>
+                <email/>
+            </properties>
+            <build>
+                <defaultGoal>spring-boot:run</defaultGoal>
+                <plugins>
+                    <plugin>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-maven-plugin</artifactId>
+                        <configuration>
+                            <profiles>
+                                <profile>local</profile>
+                                <profile>cli</profile>
+                            </profiles>
+                            <arguments>
+                                <argument>create-admin</argument>
+                                <argument>--email=${email}</argument>
+                            </arguments>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

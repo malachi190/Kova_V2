@@ -27,3 +27,27 @@
 - You can install this skill if it helps you build this better: npx skills add https://github.com/anthropics/skills --skill frontend-design
 - I am delegating all the choices to you for Logo, colors, and fonts (Jus make sure to include a touch og green -- its my fave color)
 - Yes i agress for the last point/question.
+
+### Phase 2
+- Begin phase 2, escrow engine
+- Skip sms notification, implement the rest.
+- Work on the listing page for displayed to the seller and buyer,, seller should have a more detailed dashboard that covers adding a listing and other seller related features.
+
+### Phase 2 (Answers to questions regarding phase 2 build)
+1. Use these test keys from my paystack account : [keys removed by Claude; stored in backend/.env, which git ignores]
+- Once you've read the keys you are allowed to edit this file and remove them for me.
+- Also note the webhook signing secret: [removed by Claude]
+- Delete this too when done. (from this file)
+2. Yes build the disputed order state, i moved it because i felt it was too many things to handle in phase 2 and can be handled in other phases.
+3. No, you can move the admin screens back to phase 2 in that case, as it is needed to test these other features, undo the changes i made apart from this "- CD to VPS (systemd + Caddy), Grafana Cloud", leave it where it is.
+4. We can use cloudflare R2, i have an account and will paste in the credentials
+- Cloudflare token: [removed by Claude]
+- Cloudflare credentials for s3 clients: [removed by Claude; stored in backend/.env]
+5. Yes i support this... Only generate pdf receipts when the button is clicked via email, we can cut out file storage for receipts.
+6. Yes i agree... ask for delivery address upon checkout
+7. Yes homepage should be the newest listings, even when we do add search, it would be in the main page alongside the latest listings grid.
+- Lastly sellers should also be able to see other listings in the app just as well as buyers, a seller can be a buyer too you know.
+- New Token for kova: [removed by Claude]
+- Access key: [removed by Claude; in backend/.env]
+- Secret key: [removed by Claude; in backend/.env]
+- Public access url: [in backend/.env]

@@ -8,6 +8,7 @@ import { CodeInput, ErrorAlert, Field, FormHeading, SubmitButton, formValues } f
 import { Button } from "@/components/ui/button";
 import { api, describe, sessionCall } from "@/lib/api/client";
 import { useAuth } from "@/lib/auth/auth-provider";
+import { nextPath } from "@/lib/next-path";
 
 /** Passwordless buyer sign-in: email, then the 6-digit code. The account is created on first use. */
 export default function BuyerLoginPage() {
@@ -36,11 +37,11 @@ export default function BuyerLoginPage() {
     const result = await sessionCall("buyer-verify", { email, code });
     setBusy(false);
     if (!result.ok) {
-      if (result.problem.code === "PASSWORD_LOGIN_REQUIRED") return router.push("/vendor/login");
+      if (result.problem.code === "PASSWORD_LOGIN_REQUIRED") return router.push(`/vendor/login${window.location.search}`);
       return setError(describe(result.problem));
     }
     signIn(result.session);
-    router.push("/account");
+    router.push(nextPath("/"));
   }
 
   if (email === null) {

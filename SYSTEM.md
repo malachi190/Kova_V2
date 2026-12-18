@@ -73,7 +73,7 @@ Buyer places order → pays via Paystack → money held in escrow (ledger)
 | Payments | **Paystack** |
 | KYC | `KycProvider` interface: **EaseID, Dojah, Prembly** (trial all three) |
 | Email / SMS | **Resend or Brevo** (`EmailSender`) / SMS **later** (Termii, see §24) |
-| Object storage | **Cloudflare R2** (prod). Local S3 stand-in: **to be chosen**; MinIO images are discontinued (§24) |
+| Object storage | **Cloudflare R2** (S3 API), used locally too (owner's `kova` bucket; keys in `backend/.env`). Listing photos only |
 | PDF | **OpenPDF** from HTML templates |
 | Templates | **Thymeleaf** (emails and PDFs only) |
 | API docs | **springdoc-openapi**, whose spec generates frontend TypeScript types |
@@ -264,15 +264,21 @@ Orders carry their own deadline columns. **Sweeper jobs** pick up due rows with 
 | Job | Schedule | Action |
 |---|---|---|
 | Checkout expiry | every 1 min | `PENDING_PAYMENT` older than 30 min → `EXPIRED`, release stock |
-| Ship deadline | every 1 min | `PAID` past `ship_by` → `SHIP_OVERDUE`, warn vendor (email + SMS), notify buyer, `grace_until = ship_by + 24h` |
+| Ship deadline | every 1 min | `PAID` past `ship_by` → `SHIP_OVERDUE`, warn vendor (email; SMS later), notify buyer, `grace_until = ship_by + 24h` |
 | Grace expiry | every 1 min | `SHIP_OVERDUE` past `grace_until` → `REFUNDING` |
 | Auto-release | every 1 min | `SHIPPED` past `auto_release_at`, no dispute → `COMPLETED` |
 | Dispute response deadline | every 15 min | Vendor didn't respond within 48h → escalate to admin queue |
 | Reminders | every 15 min | Vendor: "ship soon". Buyer: "confirm or dispute, 24h left" |
 | Stuck withdrawals/refunds | every 10 min | Pending too long → query Paystack for the real status |
 | Reconciliation | daily 02:00 | Ledger vs Paystack transactions/transfers + ledger invariants → alert on mismatch |
-| Cleanup | daily 03:00 | Expired OTPs, old refresh tokens, `processed_messages` > 30 days |
-| Backup copy | weekly | `pg_dump` → R2 (extra copy beyond Neon's backups) |
+| Cleanup | daily 03:00 | Refresh tokens expired > 1 day, `processed_messages` > 30 days, sent outbox rows > 7 days (OTPs expire by themselves in Redis) |
+| Backup copy | weekly | `pg_dump` → R2 (extra copy beyond Neon's backups). **Deferred to Phase 5** with deployment: there is no production database yet |
+
+**Implemented (Phase 2):** `WorkerSchedulingConfig` (`@EnableScheduling`, ShedLock 7 on JDBC with DB time, table `shedlock`). Jobs only run in the `worker` profile and only when `kova.jobs.enabled` (default true; `false` in tests, which call the job logic directly after moving timestamps with SQL).
+- `orders.infrastructure.OrderJobs` → `OrderSweeper`: checkout expiry, ship deadline, grace expiry, auto-release (every `kova.jobs.sweep-interval`, 1 min); reminders (15 min); stuck refunds (10 min). Each picks ids, then locks **one order at a time** with `FOR UPDATE SKIP LOCKED` in its own transaction and re-checks the state, so a busy row is skipped, not waited on, and one bad order never blocks the batch.
+- `wallet.infrastructure.WalletListeners.StuckWithdrawals` (10 min), `disputes.infrastructure.DisputeJobs` (response deadline, 15 min).
+- `admin.infrastructure.NightlyJobs` → `admin.application.Reconciliation` at 02:00 Lagos, for the day that just closed: ledger self-checks (debits = credits, stored balances = their lines), Σ `VENDOR_PENDING` = `Orders.escrowTotal()`, and Paystack's `/transaction/totals` for the day = BUYER_PAID debits booked that day. Each run is a row in `reconciliation_runs` (`OK` / `MISMATCH` / `ERROR`); every problem is logged as `ALERT reconciliation …`. Admin: `GET /api/v1/admin/reconciliation`, `POST /api/v1/admin/reconciliation/run?day=`. A payment refunded without a sale (wrong amount) shows as a mismatch on purpose.
+- `shared.maintenance.CleanupJob` at 03:00 Lagos runs every module's `Cleanup` bean (each module deletes only its own rows): `MessagingCleanup` (shared), `RefreshTokenCleanup` (identity).
 
 ---
 
@@ -333,7 +339,9 @@ roles: BUYER, VENDOR, ADMIN  (a user can hold several)
 | OTP | ADR 0005. `OtpService`: HMAC in Redis, Lua check-and-count, sent synchronously via `notifications.api.Notifier` |
 | Passwords | `Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()`. Unknown users are checked against a dummy hash so timing reveals nothing |
 | Lockout | `User.recordFailedLogin`: 5 failures → `locked_until = now + 15 min` (`ACCOUNT_LOCKED`, 423). Failures commit even though the request fails (`noRollbackFor = AuthException`) |
-| Admin | `AdminCli` (profile `cli`): `create-admin --email=…` prints a generated password and TOTP secret once. TOTP (RFC 6238, `Totp`) accepts ±1 step and never the same step twice (`users.totp_last_step`). Secret stored AES-GCM encrypted |
+| Forgot password | Owner request 2026-12-18. `POST /auth/password/forgot` (rate limit `otp-send`) emails a `PASSWORD_RESET` code only to an active, non-admin account with a password, and gives every email the same 202 answer. `POST /auth/password/reset` (`otp-verify`) takes code + new password (≥10): sets it, lifts any lock, confirms the email, revokes **all** refresh tokens, audits `auth.password-reset` and publishes `identity.password-changed` (outbox, same transaction), then signs this device in. That event becomes a **"Your Kova password was changed"** security email (always sent) and a bell notice, with a *Reset your password* button in case it wasn't the owner. Admins reset by CLI (a new admin). Web: `/vendor/forgot-password`, linked from seller sign-in |
+| Email retries | Owner bug report 2026-12-18 (4 copies of "Payment received"): one event emails several people, and a failure for one retried the event and re-sent to all. Now `notifications.infrastructure.SentEmails` records each sent email per recipient (`processed_messages`, key `notifications.email/<event type>/<userId>`, own transaction) and skips it on retry; an SMTP **5xx** refusal (`EmailRejectedException`, e.g. Resend's `550` for `example.com`) is logged and never retried. 4xx and connection errors still retry |
+| Admin | `AdminCli` (profile `cli`; shortcut `./mvnw -q -Pcreate-admin`): `create-admin [--email=…]` (asks when left out) prints a generated password and TOTP secret once. TOTP (RFC 6238, `Totp`) accepts ±1 step and never the same step twice (`users.totp_last_step`). Secret stored AES-GCM encrypted |
 | Encryption | `FieldEncryptor`: AES-256-GCM, random IV, context bound as AAD (`vendor.bvn`, `identity.totp`) |
 | Hashing | `SecretHasher`: HMAC-SHA256 with `kova.security.hashing-key` for OTPs and refresh tokens |
 | Secrets | `KOVA_JWT_SECRET`, `KOVA_ENCRYPTION_KEY`, `KOVA_HASHING_KEY` (base64, ≥ 32 bytes). Dev values in `application-local.yml`, test values in `application-test.yml` |
@@ -416,6 +424,14 @@ stateDiagram-v2
 | Amount check | Paystack amount must **exactly equal** `price + service_fee`. Otherwise the order **stays `PENDING_PAYMENT`** with `payment_flag = AMOUNT_MISMATCH` and goes to the admin queue. The checkout expiry job skips flagged orders. No ledger entry until an admin resolves it |
 | Late payment | Paystack confirms after expiry → revive to `PAID` if stock can be reserved, else `REFUNDING` |
 
+**Implemented (Phase 2), `com.kova.orders`:** migration `V8__orders.sql` (`orders` with the listing snapshot, fee quote + `fee_version`, timers, refund fields, delivery address, `payment_flag`; `order_events` append-only history).
+- `domain.Order` owns every transition (`moveTo` checks `OrderStatus.ALLOWED`); `OrderService` locks the row (`SELECT … FOR UPDATE`), applies the change, writes `order_events`, the outbox event and the ledger entry in **one transaction**. Paystack is called **outside** transactions.
+- Placing an order: rate limit `checkout`, can't buy your own listing (`OWN_LISTING`), new-seller limits (§11.2) under a per-vendor advisory lock, stock reserved atomically, delivery address required. `ship_by` counts from **payment**, not order time.
+- Payment: `POST /orders/{id}/checkout` → Paystack initialize (reference = order ref, amount = server quote). `charge.success` webhook **and** the return page's `verify-payment` both call Verify Transaction; whichever comes first marks `PAID` (the other is a no-op). Amount ≠ quote → `payment_flag = AMOUNT_MISMATCH`, admin queue (`/admin/orders/held-payments`), refunded from there.
+- Refunds (`RefundService`): order → `REFUNDING`, event `order.refund-requested`, worker calls Paystack Refund (idempotent: checks existing refunds first), `refund.processed` webhook or the stuck-refund job's status check → ledger refund entry + `REFUNDED`. A failed refund → `REFUND_FAILED` alert, admin can retry.
+- Who refunds what (§11.3): buyer/seller cancel and missed ship date → full amount minus Paystack's fee; dispute lost by the seller → price only.
+- APIs: `/api/v1/orders` (buyer: quote, place, list, get, checkout, verify-payment, cancel, confirm), `/api/v1/vendor/orders` (seller: list, summary, ship, cancel), `/api/v1/admin/orders` (list by status, one order with the buyer's email + Paystack fee + history, held payments, refund held payment, retry refund). **Paged and searched in the database** (owner, 2026-12-18: no "newest 200" cap): `orders.application.OrderLists` + `infrastructure.OrderSearch`, 50 a page (≤ 100), newest first by `(created_at, id)` cursor; `q` matches order number, item title and delivery name (`ILIKE`, trigram indexes, `V15__orders_paging_search.sql`), plus for admins a buyer's exact email (`UserDirectory.findByEmail`) and part of a store name (`VendorDirectory.idsByStoreName`). Same for `GET /api/v1/vendor/orders` (own orders; no email or store search). The buyer list stays one page of 100 for now. Web: `/admin/orders` and `/seller/orders` share `OrderBrowser` (server search, status tabs, Load more) and `/admin/orders/[id]` (money, people, delivery, history), added 2026-12-18 after the owner couldn't find an order in admin. The seller sees the delivery address only after payment.
+
 ---
 
 ## 10. Ledger and wallet
@@ -455,12 +471,26 @@ stateDiagram-v2
 - Implemented with **JdbcClient** (explicit SQL), not JPA.
 - **Invariants** (checked daily): Σ `VENDOR_PENDING` = Σ prices of orders in `PAID / SHIP_OVERDUE / SHIPPED / DISPUTED / REFUNDING`. No balance is ever negative.
 
+**Implemented (Phase 2), `com.kova.ledger`:** migration `V5__ledger.sql`; `ledger.api.Ledger` (`post`, `balance`, `statement`, and for reconciliation `total`, `debited`, `invariantProblems`) implemented by `LedgerService` on `JdbcClient`.
+- Each account type has a **normal side** (debit: `PAYSTACK_CLEARING`, `PROVIDER_FEE_EXPENSE`; credit: the rest). `account_balances.balance` is kept on that side with `CHECK (balance >= 0)`.
+- `post` runs in the caller's transaction (`MANDATORY`): insert entry (`ON CONFLICT (idempotency_key) DO NOTHING` → `DUPLICATE`), create accounts on first use, lock balances `FOR UPDATE` **in account-id order** (no deadlocks), refuse with `InsufficientBalanceException` if any would go negative, insert lines, update balances.
+- DB guards: deferred constraint trigger `journal_lines_balanced` (≥ 2 lines, debit = credit at COMMIT), append-only triggers on `journal_entries` / `journal_lines`, one-sided lines (`CHECK`).
+- `LedgerEntries` builds every §10.2 entry (idempotency keys `buyer-paid:<order>`, `release:<order>`, `refund:<order>`, `withdrawal-requested|succeeded|failed:<id>`), so callers never pick sides by hand.
+- `orders.domain.FeeCalculator` (§11.1): integer kobo, `ceilDiv` to whole naira, `VERSION = 1`. jqwik properties: whole naira, ≥ ₦200, never below the exact rate, monotonic.
+
 ### 10.4 Withdrawals
 `Available → Withdrawal pending → Paystack transfer → success ✓ / failed → back to Available`
 - Minimum **₦1,000**. **OTP required.** Only to the **verified bank account**.
 - **One withdrawal in progress** per vendor at a time. Idempotency key per request.
 - Withdrawals **over ₦500,000 need admin approval**.
 - Transfer reference = withdrawal ID. Paystack transfer OTP is **disabled** on the account.
+
+**Implemented (Phase 2), `com.kova.wallet`:** migration `V10__wallet_withdrawals.sql` (one open withdrawal per vendor = partial unique index; `(vendor_id, idempotency_key)` unique).
+- `POST /api/v1/vendor/wallet/withdrawals/code` emails a code (`identity.api.ConfirmationCodes`, purpose `WITHDRAWAL`); `POST /api/v1/vendor/wallet/withdrawals` needs the code and an `Idempotency-Key` header (same key → same withdrawal back). Ledger `WITHDRAWAL_REQUESTED` is posted with the row, so the money leaves Available at once.
+- ≤ ₦500,000 → `QUEUED` → worker sends the transfer (`PayoutGateway`); above → `AWAITING_APPROVAL` (`/api/v1/admin/withdrawals`, approve / reject).
+- `transfer.success|failed|reversed` webhooks and the stuck job settle it: success posts the cost (§11.1 transfer fee + stamp duty) from the payout reserve (and from fee revenue if the reserve is short); failure/reversal returns the money to Available.
+- `GET /api/v1/vendor/wallet` (pending / available / processing, payout account), `/statement` (ledger movements).
+- Payouts are **simulated** locally (`KOVA_PAYOUTS_PROVIDER=simulated`): Paystack test mode can't transfer without a funded balance. `paystack` switches to real transfers.
 
 ---
 
@@ -506,6 +536,11 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | Config | Test keys locally. Live keys only in prod env. **Check settlement settings** so funds stay in the Paystack balance for transfers |
 | Tests | **WireMock** fakes Paystack, including signed webhook payloads |
 
+**Implemented (Phase 2), `com.kova.payments`:** `PaymentGateway` / `PayoutGateway` (module API) with two implementations each: `PaystackClient` (RestClient on the JDK HTTP client, 5 s connect / 20 s read; 5xx and I/O errors → `PaymentProviderException`, a 503 `PAYMENT_PROVIDER_UNAVAILABLE` to the user) and simulators for tests. Chosen by `kova.payments.provider` / `payout-provider` (`paystack` | `simulated`).
+- Webhook `POST /api/v1/payments/paystack/webhook`: HMAC-SHA512 of the raw body with the **secret key** (Paystack has no separate webhook secret) → 401 if wrong; stored in `payment_webhook_events` (dedup key `event:data.id:status`), outbox event (`payment.charge-succeeded`, `payment.transfer-updated`, `payment.refund-updated`), 200. Workers then **re-ask Paystack** for the real status; the webhook body is only a hint.
+- No retry library: retries come from RabbitMQ redelivery and the stuck jobs, which only make idempotent calls (verify, status, refund-after-check).
+- Tests: `PaystackClientTest` (WireMock), integration tests on the simulator.
+
 ---
 
 ## 13. Disputes and refunds
@@ -517,6 +552,11 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - Returns are not tracked in v1.
 - Buyers with many lost disputes, and vendors with many lost disputes, are flagged for review.
 
+**Implemented (Phase 2), `com.kova.disputes`:** migration `V11__disputes.sql` (`disputes`, one per order; `dispute_evidence`).
+- Buyer: `POST /api/v1/disputes/photos/uploads` (presigned R2 upload under `disputes/<orderId>/`), `POST /api/v1/disputes` (reason, note, photo keys) → `Orders.openDispute` (order → `DISPUTED`, release paused). `GET /api/v1/orders/{id}/dispute`.
+- Seller: `GET /api/v1/vendor/disputes`, `POST /api/v1/vendor/disputes/{id}/response` within 48 h (`RESPONSE_CLOSED` after). Late → `DisputeJobs` escalates to `AWAITING_ADMIN`.
+- Admin: `GET /api/v1/admin/disputes?status=`, `/{id}` (both sides' evidence + how many disputes each side lost before), `POST /{id}/resolve` (`RELEASE` or `REFUND` + reason, audit-logged) → `Orders.resolveDispute`.
+
 ---
 
 ## 14. Notifications
@@ -525,11 +565,17 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - **Email:** `EmailSender` (Resend or Brevo) with Thymeleaf templates. **Mailpit** locally.
 - **SMS (later, owner decision 2026-12-16):** `SmsSender` (Termii) for OTPs, phone verification and critical alerts. Until then everything goes by email.
 - **In-app:** `notifications` table + unread count (bell icon).
-- **PDF receipt** after payment: OpenPDF from an HTML template → R2 → link in the email.
+- **PDF receipt** after payment: the email has a "Download receipt" button; the PDF is generated from the order when it is clicked (OpenPDF from an HTML template). **Not stored** (owner decision 2026-12-17).
 
-**Implemented (Phase 1):** `Notifier` (module API) for codes sent during the request (ADR 0005); `SmtpEmailSender`; worker consumer `notifications.vendor-kyc` emails KYC results (`kyc-verified` / `kyc-rejected`, with a link back to `/vendor/onboarding`).
+**Implemented (Phase 1):** `shared.notify.Notifier` (implemented here; in `shared` so identity does not depend on notifications) for codes sent during the request (ADR 0005); `SmtpEmailSender`; worker consumer `notifications.vendor-kyc` emails KYC results (`kyc-verified` / `kyc-rejected`, with a link back to `/vendor/onboarding`).
 
 **Email templates: React Email → Thymeleaf.** Designed in `emails/` (React Email 6, `pnpm dev` = live preview on :3001 with sample data). `pnpm export` renders each component to `backend/src/main/resources/templates/email/<name>.html`, which `EmailTemplates` fills at send time: text placeholders are Thymeleaf inline expressions (`[[${code}]]`, escaped), links are written `href="${x}"` and rewritten to `th:href`. The generated HTML is committed (the backend never runs Node); CI fails if it is stale. Layout: forest header with the logo, white card, footer with why you got it. The logo (`resources/email/kova-logo.png`, 2×) is attached inline as `cid:kova-logo`, so it shows without remote images. System fonts only (web fonts don't load in Gmail/Outlook). Templates: `otp`, `kyc-verified`, `kyc-rejected`.
+
+**Implemented (Phase 2):**
+- `application.ActivityMessages` decides who hears what for each order, wallet and dispute event (buyer, seller or both; bell only, or bell + email). Two worker consumers read the same events: `notifications.in-app` (bell rows) and `notifications.email`, so a slow email provider never delays the bell.
+- Migration `V12__notifications.sql`. API `/api/v1/notifications` (latest 50 + unread count), `/unread-count`, `POST /read` (ids, or none = all).
+- One email template, `notice` (pill, title, message, a table of rows, button, optional second link). The export turns `data-th-each` / `data-th-if` into `th:each` / `th:if`.
+- **PDF receipt:** `GET /api/v1/orders/{id}/receipt` (buyer or seller, once paid). Thymeleaf fills `templates/pdf/receipt.html` (XHTML), Flying Saucer + OpenPDF render it. Amounts print as `NGN` (the built-in PDF fonts have no ₦). The payment email links to the web app's `/orders/{id}/receipt`, which fetches it with the user's session.
 
 ---
 
@@ -538,13 +584,26 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | Area | Decision |
 |---|---|
 | Listing | title, description, price, stock, category, condition, delivery window (days), state/city, ≤ 6 images. Status: `DRAFT / ACTIVE / PAUSED / SOLD_OUT / REMOVED` |
-| Categories | Admin-managed tree. **Launch with 1–2 categories** |
+| Categories | Admin-managed tree. A fixed list of 12 is in place since Phase 2 (owner wanted categories on the home page) |
 | Images | Presigned upload URLs to R2. Worker makes thumbnails. Max size and type checked |
-| Search | Postgres full-text (`tsvector`, GIN) + `pg_trgm` for typos. Filters: price, category, location. **Cursor pagination** |
+| Search | Postgres full-text (`tsvector`, GIN) + `pg_trgm` for typos. Filters: price, category, location. **Done early in Phase 2**, cursor "Load more" everywhere (`shared.web.Cursor`) |
 | Storefront | Public vendor page: listings, completed order count, rating (Phase 4) |
 | Moderation | Report listing → admin review → remove. Banned-words list on create/update |
 | Cart | One payment → one order per vendor |
 | Buyer profile | Name, addresses, order history |
+
+**Implemented early (Phase 2), `com.kova.catalog`:** migration `V6__catalog_listings.sql` (`listings`, `listing_images`). No categories, search or thumbnails yet (Phase 3).
+- Seller (`/api/v1/vendor/listings`): create as draft, edit, add up to 6 photos, set cover, publish, pause, delete. **Publish needs** a verified seller (`KYC_REQUIRED`), a payout account (`PAYOUT_ACCOUNT_REQUIRED`) and at least one photo (`PHOTO_REQUIRED`).
+- Photos: `POST …/{id}/photos/uploads` returns a presigned R2 `PUT` URL (10 min, key `listings/<id>/<uuid>.<ext>`); the browser uploads straight to R2; `POST …/{id}/photos` with the key, after which the server `HEAD`s the object and checks type (jpeg/png/webp) and size (≤ 5 MB). Served from the bucket's public URL.
+- Public (`/api/v1/listings`): newest first with a cursor (`publishedAt|id`, base64url), and one listing (drafts only to their owner). Everyone, sellers included, can browse and buy; you can't buy your own listing.
+- Stock: `catalog.api.Catalog.reserve/release` (atomic `UPDATE … WHERE stock >= :q`); a listing hits `SOLD_OUT` at 0 and goes back to `ACTIVE` when stock returns.
+- Storage: `shared.storage.ObjectStorage`, `r2` (AWS SDK S3 v2, path-style, region `auto`) or `simulated` (tests), by `kova.storage.provider`.
+
+**Search and categories (pulled forward from Phase 3, owner request 2026-12-17):** migration `V14__catalog_categories_search.sql`.
+- `catalog.domain.Category`: a **fixed list** of 12 (phones & tablets … other) with a DB `CHECK`. New listings pick one (the API defaults to `OTHER`). The admin-managed tree is still Phase 3.
+- `GET /api/v1/listings/search`: words, category, price range, condition, state; sort `RELEVANCE | NEWEST | PRICE_LOW | PRICE_HIGH`; 24 a page, **"Load more" with no page cap** (owner, 2026-12-18): `nextCursor` (null on the last page), `total` on the first page only. Newest/price sorts page by keyset (sold-out flag, sort key, id); Best match by offset inside the cursor, since its score isn't stored. A cursor from another sort is `BAD_CURSOR`. `ListingSearch` (JdbcClient) builds the WHERE from the given filters with bound parameters.
+- Words match by **full text** (`search_vector`, a generated `tsvector`: title weight A, description B; `websearch_to_tsquery`) **or** by **trigram word similarity** to the title (`pg_trgm`, `<%`, threshold 0.4 set per transaction) so missing letters still match ("jaket" → jacket). Swapped letters score lower and may be missed. Relevance = `ts_rank` + `word_similarity`; sold-out listings sort last.
+- `GET /api/v1/listings/categories`: every category with its count of listings for sale (home page tiles).
 
 ---
 
@@ -587,6 +646,20 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | API calls | Browser → `/api/v1/*` → `next.config.ts` rewrite → Spring (`KOVA_API_URL`, server-side env) |
 | Client | `src/lib/api/client.ts`: `openapi-fetch` typed by `schema.d.ts`; middleware adds the token, refreshes once on 401. `token-store.ts` keeps the access token in memory and serialises refreshes |
 | Types | `OpenApiSpecIT` writes `docs/api/openapi.json`; `pnpm gen:api` → `src/lib/api/schema.d.ts`. Record fields are `required` unless `@Nullable` (`OpenApiNullability`). CI fails if either file is stale |
+
+**Implemented (Phase 2), `frontend/`:**
+
+| Area | Pages |
+|---|---|
+| Public | **Marketplace home (owner request 2026-12-17: "an actual marketplace, listings should matter more")**: forest hero with a big search box, then the brand line and three trust chips; a card of 12 category tiles with live counts overlapping the hero; **Just listed** grid; a shelf for each of the 3 busiest categories. The explainer (how it works, selling) lives in the footer. Header: logo, search box (not on `/` and `/search`, which have their own), Orders, bell, Account, and *Sell* / *My store*. `/search?q=&category=&condition=&state=&minPriceKobo=&maxPriceKobo=&sort=&page=` server-rendered, category chips, filter row (sort, condition, state, price), pages. Listing page: breadcrumb and *More in <category>*. The first page of **Just listed** is 20 cards rendered on the server (`lib/server/public-api.ts`, no cache, so new listings show at once), more with *Show more* (cursor, TanStack `useInfiniteQuery`). `/listings/[id]` server-rendered for sharing and SEO; a draft or paused listing falls back to a signed-in fetch so its seller can still open it. Buy box: quantity, live quote, *Buy now*; the seller sees *Manage listing* instead |
+| Buying | `/checkout/[listingId]?qty=` delivery address (remembered on the device), then Paystack. Paystack returns to `/orders/[id]?checkout=done`, which calls `verify-payment` and polls until paid. `/orders`, `/orders/[id]` (timeline, cancel, *I got it*, *Report a problem* with photos, dispute outcome), `/orders/[id]/receipt` (PDF fetched with the session and shown from memory) |
+| Seller (`/seller`) | Overview (wallet, to ship, 30-day sales, setup reminder), Listings (filter by status, create, edit, photos straight to R2, cover, publish / pause / delete), Orders (by stage; ship with tracking note, cancel), Wallet (balances, withdraw: amount → emailed code → confirm with a fresh `Idempotency-Key`; withdrawals; statement), Disputes (respond with photos), Settings |
+| Admin (`/admin`) | Today (counts), Withdrawals (approve / decline), Disputes (both sides' notes and photos, past losses, refund or release with a reason), Payments (held payments, failed refunds), Reconciliation (runs + *check today so far*) |
+| Everywhere | Header: Orders, Seller / Admin by role, **bell** (unread count every 30 s; opening it marks all read), Account. Sign-in returns to `?next=` (same-site paths only) |
+
+- Role checks sit in each page (`components/gates.tsx`), not in the layouts, so Next's instant-navigation check can render the page segment. The API enforces the same rules.
+- Photos use a plain `<img>` (`components/market/photo.tsx`): they come from the bucket's CDN at upload size.
+- Amounts are kobo in the API and shown with `naira()` (`lib/format.ts`); dates in Lagos time.
 | Screens | `/` · `/login` (buyer code) · `/vendor/signup` · `/vendor/login` · `/vendor/onboarding` (store → BVN → payout account) · `/account` (become a seller) · `/admin/login` |
 
 Screens: public home/search/listing/storefront · buyer orders/disputes · vendor onboarding/KYC, listings, orders, wallet/withdrawals · admin disputes/withdrawals/moderation/audit/DLQ.
@@ -670,14 +743,15 @@ The **app never runs in a container.** It runs on a JDK. Docker Compose is for b
 | Piece | Detail |
 |---|---|
 | Services | `docker compose -f infra/compose.dev.yml up -d`: Postgres 18 (**host port 5433**), Redis 8 (**6380**), RabbitMQ 4 + management UI (5672, 15672), **Mailpit** (1025, UI 8025). Non-default ports avoid a Postgres/Redis already installed in WSL; `application-local.yml` points at them |
-| Object storage | **Pending.** MinIO no longer publishes Docker images. Replacement (S3-compatible) to be chosen, see §24 |
+| Object storage | Cloudflare R2 directly, also in development (owner decision 2026-12-17; no local stand-in). Tests use the simulated storage |
 | Run API | `./mvnw spring-boot:run -Dspring-boot.run.profiles=api,local` (port 8080, Swagger UI at `/swagger-ui.html`) |
 | Run worker | `./mvnw spring-boot:run -Dspring-boot.run.profiles=worker,local` (port 8081, Actuator only) |
 | Tests | `./mvnw test` in `backend/`: unit (`*Test`, `*Tests`) + Testcontainers integration (`*IT`). Needs Docker |
 | Frontend | `pnpm install` then `pnpm dev` in `frontend/` (port 3000). Copy `.env.example` to `.env.local` (`KOVA_API_URL=http://localhost:8080`). After an API change: `./mvnw verify` (writes `docs/api/openapi.json`) then `pnpm gen:api` |
 | Email templates | `cd emails && pnpm install && pnpm dev` (preview at http://localhost:3001). After a change: `pnpm export`, commit the HTML |
-| Admin account | `./mvnw spring-boot:run -Dspring-boot.run.profiles=cli,local -Dspring-boot.run.arguments="create-admin --email=you@example.com"`. Prints password + TOTP secret once |
+| Admin account | `cd backend && ./mvnw -q -Pcreate-admin` (asks for the email) or `./mvnw -q -Pcreate-admin -Demail=you@kova.ng`. Prints password + TOTP secret once. The `create-admin` Maven profile runs the app with `local,cli` (cli logs only warnings) |
 | Codes in dev | Emails arrive in Mailpit, http://localhost:8025 |
+| Payments and photos locally | `backend/.env` also holds `KOVA_PAYSTACK_SECRET_KEY` / `KOVA_PAYSTACK_PUBLIC_KEY` (test mode), `KOVA_PAYMENTS_PROVIDER=paystack`, `KOVA_PAYOUTS_PROVIDER=simulated`, and `KOVA_STORAGE_PROVIDER=r2` with `KOVA_R2_ENDPOINT`, `KOVA_R2_BUCKET`, `KOVA_R2_ACCESS_KEY_ID`, `KOVA_R2_SECRET_ACCESS_KEY`, `KOVA_R2_PUBLIC_URL`. Names in `backend/.env.example`. The bucket needs a CORS rule allowing `PUT` from `http://localhost:3000`. Paystack webhooks can't reach localhost: the return page's verify call marks orders paid instead |
 | Real email locally | Optional `backend/.env` (git-ignored) with `KOVA_SMTP_*`, `KOVA_SMTP_AUTH=true`, `KOVA_SMTP_STARTTLS=true`, `KOVA_MAIL_FROM`. Start with `set -a; . backend/.env; set +a` before `java -jar`/`./mvnw`. Resend without a verified domain sends only from `onboarding@resend.dev` and only to the Resend account's own address. If ports 587/465 are blocked (some ISPs), use Resend's port **2587** |
 | Environment | `backend/.env.example` lists every variable a server needs (no values). Locally none are needed: the `local` profile has dev values. `infra/.env.example`: optional compose passwords |
 | Database GUI | TablePlus/DBeaver: PostgreSQL, `127.0.0.1:5433`, user/password/db `kova`. Migrations are in `flyway_schema_history` |
@@ -724,22 +798,25 @@ Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0
 - Rate limits, guardrails, audit log
 - Next.js skeleton: BFF auth, login/signup, vendor onboarding screens, OpenAPI type generation
 
-### Phase 2: Escrow engine
-- Minimal listings (title, price, stock, delivery window) + stock reservation
-- Buy now → order → Paystack checkout → webhook + verify → `PAID`
+### Phase 2: Escrow engine ✅ (2026-12-17)
+Done: all items below; backend tests passing, frontend lint/typecheck/build clean, ADRs 0007–0009. Smoke-tested on the running stack with **Paystack test mode** (real checkout URL) and **R2** (presigned upload, public photo URL). Payouts stay **simulated** locally (`KOVA_PAYOUTS_PROVIDER=simulated`). Backup copy job moved to Phase 5 (no production database yet).
+Owner decisions (2026-12-17): Paystack **test mode** (real API, keys in env); listing **photos moved here from Phase 3** (Cloudflare R2); disputes and admin screens stay in this phase (needed to test withdrawals and refunds); no SMS; PDF receipts generated on demand.
+- Listings (title, description, price, stock, delivery window, up to 6 photos on R2) + stock reservation
+- Home page = newest listings grid (search joins it in Phase 3); listing page; sellers browse and buy like buyers
+- Buy now → delivery address → order → Paystack checkout → webhook + verify → `PAID`
 - Ledger (accounts, journal, trigger, balances) + FeeCalculator + new vendor limits
 - Ship / confirm / auto-release, ship deadline + grace + refunds
-- Wallet + withdrawals (OTP, min, admin approval > ₦500k) + transfer webhooks
+- Wallet + withdrawals (email OTP, min, admin approval > ₦500k) + transfer webhooks
 - Disputes + admin resolution
-- Notifications (email, SMS, in-app) + PDF receipts
+- Notifications (email + in-app) + PDF receipts (generated when the email's button is clicked; not stored)
 - All scheduled jobs + reconciliation + invariants
-- Frontend: listing page, checkout, buyer orders, vendor orders + wallet, admin disputes/withdrawals
-- CD to VPS (systemd + Caddy), Grafana Cloud
+- Frontend: listing page, checkout, buyer orders, seller dashboard (overview, listings, orders, wallet, settings), admin disputes/withdrawals
+
 
 ### Phase 3: Marketplace
-- Categories, full listings, R2 images + thumbnails, moderation
-- Search (full-text + trigram, filters, cursor pagination)
-- Storefronts, buyer profiles, cart with multi-vendor checkout
+- Categories, thumbnails, moderation
+- Search (full-text + trigram, filters, cursor pagination), on the home page alongside the newest listings
+- Storefronts, buyer profiles (saved addresses), cart with multi-vendor checkout
 - SSR public pages, PWA
 
 ### Phase 4: Trust
@@ -747,6 +824,7 @@ Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0
 
 ### Phase 5: Chat
 - WebSocket/STOMP chat, off-app contact detection and flagging
+- CD to VPS (systemd + Caddy), Grafana Cloud
 
 ---
 
@@ -755,10 +833,13 @@ Done: all items below, 300 backend tests passing, frontend builds, ADRs 0004–0
 - Whether **stamp duty also applies to incoming payments** of ₦10,000 or more (affects the margin).
 - Which KYC provider (EaseID / Dojah / Prembly) to keep after the trials.
 - **Email (2026-12-16):** sending provider Resend or Brevo (both are send-only; neither hosts mailboxes). Official mailboxes (hello@, support@) need a separate host, e.g. Zoho Mail. Kova only needs SMTP: set `KOVA_SMTP_*` + `KOVA_MAIL_FROM`; login + STARTTLS are on by default (`KOVA_SMTP_AUTH`, `KOVA_SMTP_STARTTLS`), off in the `local`/`test` profiles for Mailpit. Needs SPF + DKIM on the domain.
-- **Local object storage:** MinIO images are no longer published. Pick an S3-compatible replacement for `compose.dev.yml` (RustFS or SeaweedFS both pull fine) before Phase 2 receipts/evidence uploads.
+- **Object storage:** R2 is used directly in development (owner decision 2026-12-17), so no local S3 stand-in is needed. Before launch use a **separate production bucket** and keys.
 - **Real providers** (ADR 0006): pick and wire the KYC provider (`kova.kyc.provider`), Paystack for bank list / account resolve / transfer recipients (`kova.banking.provider`, with the Phase 2 Paystack client). Simulators must be off in prod.
 - **Client IP behind the BFF:** with Next.js (Vercel) in front, Spring sees the Vercel server's IP, so per-IP rate limits would lump users together. Before launch: forward the real client IP from the BFF and trust it only from known proxies (Caddy `trusted_proxies`).
-- **Changing a payout account:** blocked for now; needs OTP + admin review (with withdrawals, Phase 2).
+- **Changing a payout account:** still blocked; needs OTP + admin review. Not built in Phase 2; plan it with Phase 3.
 - **SMS (owner decision 2026-12-16: later):** Termii + sender ID approval, `SmsSender`, phone verification by code, phone + password sign-in, SMS alerts. Phones are stored unverified until then (`users.phone_verified_at` stays null); when SMS ships, existing users are asked to verify. A phone is unique only once verified (partial index), so unverified numbers can repeat.
-- **Refresh token cleanup:** expired rows in `refresh_tokens` are removed by the daily cleanup job (§7, Phase 2).
+- **Refresh token cleanup:** done, daily cleanup job (§7).
+- **Paystack webhook URL:** set `https://<api host>/api/v1/payments/paystack/webhook` in the Paystack dashboard once deployed (localhost can't receive it; the return page's verify call covers local testing).
+- **R2 CORS:** each web origin (localhost:3000 now, the production domain later) needs a CORS rule on its bucket allowing `PUT` with `content-type`, or browser photo uploads fail.
+- **Receipt font:** receipts print `NGN` because the built-in PDF fonts lack ₦; embed a font with the sign if wanted.
 - **OWASP dependency check (§19):** needs a free NVD API key stored as a GitHub Actions secret; without one the scan is too slow and gets rate-limited. Dependabot is already on.

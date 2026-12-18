@@ -12,9 +12,227 @@ export interface paths {
             cookie?: never;
         };
         /** Audit log, newest first. Pass nextCursor back as cursor for the next page. */
-        get: operations["list"];
+        get: operations["list_4"];
         put?: never;
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/disputes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin: disputes by status (default: waiting for a decision), oldest first. */
+        get: operations["adminList"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/disputes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["adminGet"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/disputes/{id}/resolve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin: full release to the seller, or refund of the price to the buyer. */
+        post: operations["resolve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every order, newest first, 50 a page (limit ≤ 100). q = order number, item, delivery name, buyer email or store name. Continue with the returned nextCursor. */
+        get: operations["list_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/held-payments": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Payments whose amount did not match the order. They need a decision. */
+        get: operations["heldPayments"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_5"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{id}/refund-held-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refund exactly what the buyer paid and close the order. */
+        post: operations["refundHeldPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{id}/retry-refund": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Ask Paystack again for a refund that failed. */
+        post: operations["retryRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reconciliation": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The latest 30 nightly money checks. */
+        get: operations["recent"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reconciliation/run": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Run the check now, for a Lagos day (default: today so far). */
+        post: operations["run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Withdrawals by status (default: waiting for approval), oldest first. */
+        get: operations["list_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/withdrawals/{id}/approve": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["approve"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/withdrawals/{id}/reject": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Refuse it; the money goes back to the seller's Available balance. */
+        post: operations["reject"];
         delete?: never;
         options?: never;
         head?: never;
@@ -106,6 +324,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/auth/password/forgot": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forgot password, step 1: email a reset code (seller accounts). Same answer for every email. */
+        post: operations["forgotPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/auth/password/reset": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Forgot password, step 2: code + new password. Signs out other devices and signs this one in. */
+        post: operations["resetPassword"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/auth/refresh": {
         parameters: {
             query?: never;
@@ -157,6 +409,125 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/disputes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Disputes you opened. */
+        get: operations["mine_2"];
+        put?: never;
+        /** Open a dispute on a shipped order, before it is released. Pauses the release. */
+        post: operations["open"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/disputes/photos/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A URL to PUT one evidence photo to (buyer or seller of the order). */
+        post: operations["photoUpload_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/disputes/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_4"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Newest live listings first. Page with the returned cursor. */
+        get: operations["newest"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/categories": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every category with how many listings are for sale in it. */
+        get: operations["categories"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Search live listings: words (typos forgiven), category, price, condition, state. 24 a page; continue with the returned nextCursor (no page limit). total is on the first page only. */
+        get: operations["search"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/listings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One listing. Drafts are visible only to their seller. */
+        get: operations["get_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/me": {
         parameters: {
             query?: never;
@@ -184,6 +555,210 @@ export interface paths {
         put?: never;
         /** Buyer → buyer + vendor. Returns new tokens with the VENDOR role. */
         post: operations["becomeSeller"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your latest 50 notifications and the unread count. */
+        get: operations["list_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark these as read; no ids = all. */
+        post: operations["markRead"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/notifications/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["unread"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your purchases, newest first. */
+        get: operations["mine_1"];
+        put?: never;
+        /** Buy now: reserves stock for 30 minutes and returns the Paystack checkoutUrl. */
+        post: operations["place"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/quote": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Price, service fee and total for a quantity of a listing. Public. */
+        get: operations["quote"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** One order, for its buyer or its seller. */
+        get: operations["get_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Before payment: cancel. After payment, before shipping: cancel and get the price back. */
+        post: operations["cancel_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/checkout": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** The Paystack checkout page again (same order, same reference). */
+        post: operations["checkout"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** I got it: releases the money to the seller. */
+        post: operations["confirm"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/receipt": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** PDF receipt for a paid order (buyer or seller). Generated on request, not stored. */
+        get: operations["receipt"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{id}/verify-payment": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** After Paystack sends you back: Kova asks Paystack and marks the order paid. Safe to repeat. */
+        post: operations["verifyPayment"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/orders/{orderId}/dispute": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The dispute on an order, if any (404 if none). */
+        get: operations["forOrder"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -224,6 +799,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vendor/disputes": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Disputes on your orders. */
+        get: operations["sellerDisputes"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/disputes/{id}/response": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Your side of the story, within 48 hours. */
+        post: operations["respond"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vendor/kyc": {
         parameters: {
             query?: never;
@@ -235,6 +844,211 @@ export interface paths {
         put?: never;
         /** Submit BVN. The check runs in the background; poll the profile for the result. */
         post: operations["submitKyc"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/listings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** All your listings (not removed), newest first. */
+        get: operations["mine"];
+        put?: never;
+        /** Create a draft listing. */
+        post: operations["create"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/listings/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get"];
+        /** Edit. Orders already placed keep the old price and title. */
+        put: operations["edit"];
+        post?: never;
+        /** Remove for good. Existing orders are not affected. */
+        delete: operations["remove"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/listings/{id}/pause": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Hide from buyers for now. */
+        post: operations["pause"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/listings/{id}/photos": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Attach an uploaded photo. The first photo is the cover. */
+        post: operations["attachPhoto"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/listings/{id}/photos/uploads": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Get a URL to PUT one photo to (JPEG, PNG or WebP, up to 5 MB). Send the same Content-Type. */
+        post: operations["photoUpload"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/listings/{id}/photos/{photoId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete: operations["removePhoto"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/listings/{id}/photos/{photoId}/cover": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Make this photo the cover. */
+        post: operations["makeCover"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/listings/{id}/publish": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Go live (from draft or paused). */
+        post: operations["publish"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/orders": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your orders, newest first, 50 a page (limit ≤ 100). Filter with ?status=PAID&status=SHIP_OVERDUE; q = order number, item or buyer's delivery name. Continue with the returned nextCursor. */
+        get: operations["list"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/orders/summary": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Counts for the dashboard. */
+        get: operations["summary"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/orders/{id}/cancel": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Can't fulfil it: the buyer gets the price back. */
+        post: operations["cancel"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/orders/{id}/ship": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Mark as shipped. Starts the buyer's confirmation window. */
+        post: operations["ship"];
         delete?: never;
         options?: never;
         head?: never;
@@ -259,6 +1073,74 @@ export interface paths {
         patch: operations["updateProfile"];
         trace?: never;
     };
+    "/api/v1/vendor/wallet": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Balances, payout account and recent withdrawals. */
+        get: operations["get_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/wallet/statement": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Every change to your balances, newest first. */
+        get: operations["statement"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/wallet/withdrawals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Withdraw to your payout account. Send a fresh Idempotency-Key per withdrawal; repeats return the same one. */
+        post: operations["withdraw"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/wallet/withdrawals/code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Email a code to confirm a withdrawal. */
+        post: operations["sendCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
 }
 export type webhooks = Record<string, never>;
 export interface components {
@@ -272,11 +1154,54 @@ export interface components {
             phoneVerified: boolean;
             roles: string[];
         };
+        AddressRequest: {
+            address: string;
+            city: string;
+            name: string;
+            note?: string;
+            phone: string;
+            state: string;
+        };
+        AdminDisputeView: {
+            /** Format: int64 */
+            buyerDisputesLost: number;
+            /** Format: uuid */
+            buyerId: string;
+            dispute: components["schemas"]["DisputeView"];
+            /** Format: int64 */
+            sellerDisputesLost: number;
+            /** Format: uuid */
+            vendorId: string;
+        };
         AdminLoginRequest: {
             /** Format: email */
             email: string;
             password: string;
             totpCode: string;
+        };
+        AdminOrderView: {
+            buyerEmail?: string;
+            /** Format: uuid */
+            buyerId: string;
+            buyerIp?: string;
+            history: components["schemas"]["EventView"][];
+            order: components["schemas"]["OrderView"];
+            /** Format: int64 */
+            paidAmountKobo: number;
+            paymentFlag?: string;
+            /** Format: int64 */
+            paystackFeeKobo: number;
+        };
+        AdminWithdrawalView: {
+            /** Format: uuid */
+            requestedBy: string;
+            storeName: string;
+            /** Format: uuid */
+            vendorId: string;
+            withdrawal: components["schemas"]["WithdrawalView"];
+        };
+        AttachPhotoRequest: {
+            key: string;
         };
         AuditEntry: {
             action: string;
@@ -315,6 +1240,13 @@ export interface components {
             password: string;
             phone: string;
         };
+        CategoryView: {
+            /** @enum {string} */
+            code: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            label: string;
+            /** Format: int64 */
+            liveListings: number;
+        };
         CodeSentResponse: {
             /** Format: int64 */
             expiresInSeconds: number;
@@ -326,6 +1258,43 @@ export interface components {
             middleName?: string;
             storeName: string;
         };
+        DeliveryView: {
+            address: string;
+            city: string;
+            name: string;
+            note?: string;
+            phone: string;
+            state: string;
+        };
+        DisputeView: {
+            buyerNote: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            orderId: string;
+            orderRef: string;
+            photos: components["schemas"]["EvidenceView"][];
+            /** Format: int64 */
+            priceKobo: number;
+            /** @enum {string} */
+            reason: "NOT_RECEIVED" | "NOT_AS_DESCRIBED" | "DAMAGED" | "FAKE";
+            ref: string;
+            /** @enum {string} */
+            resolution?: "RELEASED_TO_SELLER" | "REFUNDED_TO_BUYER";
+            resolutionNote?: string;
+            /** Format: date-time */
+            resolvedAt?: string;
+            /** Format: date-time */
+            respondBy: string;
+            sellerNote?: string;
+            /** Format: date-time */
+            sellerRespondedAt?: string;
+            /** @enum {string} */
+            status: "AWAITING_SELLER" | "AWAITING_ADMIN" | "RESOLVED";
+            title: string;
+        };
         EmailCodeRequest: {
             code: string;
             /** Format: email */
@@ -334,6 +1303,48 @@ export interface components {
         EmailRequest: {
             /** Format: email */
             email: string;
+        };
+        EventView: {
+            actor: string;
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            from?: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            reason?: string;
+            /** @enum {string} */
+            to: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+        };
+        EvidenceUploadRequest: {
+            contentType: string;
+            /** Format: uuid */
+            orderId: string;
+            /** Format: int64 */
+            size: number;
+        };
+        EvidenceUploadResponse: {
+            contentType: string;
+            /** Format: int64 */
+            expiresInSeconds: number;
+            key: string;
+            uploadUrl: string;
+        };
+        EvidenceView: {
+            /** Format: uuid */
+            id: string;
+            side: string;
+            url: string;
+        };
+        Item: {
+            body: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** Format: uuid */
+            id: string;
+            kind: string;
+            link: string;
+            /** Format: date-time */
+            readAt?: string;
+            title: string;
         };
         JsonNode: unknown;
         KycRequest: {
@@ -354,15 +1365,212 @@ export interface components {
             /** Format: date-time */
             verifiedAt?: string;
         };
+        ListingCard: {
+            /** @enum {string} */
+            category: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            city: string;
+            /** @enum {string} */
+            condition: "NEW" | "LIKE_NEW" | "USED";
+            coverUrl?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            priceKobo: number;
+            /** Format: date-time */
+            publishedAt?: string;
+            state: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "PAUSED" | "SOLD_OUT" | "REMOVED";
+            title: string;
+        };
+        ListingDetail: {
+            /** @enum {string} */
+            category: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            city: string;
+            /** @enum {string} */
+            condition: "NEW" | "LIKE_NEW" | "USED";
+            /** Format: int32 */
+            deliveryDays: number;
+            description: string;
+            /** Format: uuid */
+            id: string;
+            photos: components["schemas"]["Photo"][];
+            /** Format: int64 */
+            priceKobo: number;
+            /** Format: date-time */
+            publishedAt?: string;
+            state: string;
+            /** @enum {string} */
+            status: "DRAFT" | "ACTIVE" | "PAUSED" | "SOLD_OUT" | "REMOVED";
+            /** Format: int32 */
+            stock: number;
+            store: components["schemas"]["StoreView"];
+            title: string;
+            /** Format: date-time */
+            updatedAt: string;
+            /** Format: uuid */
+            vendorId: string;
+        };
+        ListingPage: {
+            items: components["schemas"]["ListingCard"][];
+            /** @description Pass as ?cursor= for the next page; null at the end */
+            nextCursor?: string;
+        };
+        ListingRequest: {
+            /**
+             * @description Defaults to OTHER
+             * @enum {string}
+             */
+            category?: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER";
+            city: string;
+            /** @enum {string} */
+            condition: "NEW" | "LIKE_NEW" | "USED";
+            /**
+             * Format: int32
+             * @description Days the seller has to ship after payment
+             */
+            deliveryDays: number;
+            description: string;
+            /**
+             * Format: int64
+             * @description Kobo. ₦100 to ₦100,000,000
+             */
+            priceKobo: number;
+            state: string;
+            /** Format: int32 */
+            stock: number;
+            title: string;
+        };
         LoginRequest: {
             /** Format: email */
             email: string;
             password: string;
         };
+        MarkReadRequest: {
+            ids?: string[];
+        };
+        MovementView: {
+            /** Format: date-time */
+            at: string;
+            /** @enum {string} */
+            balance: "PAYSTACK_CLEARING" | "PROVIDER_FEE_EXPENSE" | "PLATFORM_FEE_REVENUE" | "PAYOUT_FEE_RESERVE" | "VENDOR_PENDING" | "VENDOR_AVAILABLE" | "WITHDRAWAL_PENDING";
+            /** Format: int64 */
+            changeKobo: number;
+            reference: string;
+            /** @enum {string} */
+            type: "BUYER_PAID" | "RELEASE" | "WITHDRAWAL_REQUESTED" | "WITHDRAWAL_SUCCEEDED" | "WITHDRAWAL_FAILED" | "WITHDRAWAL_REVERSED" | "REFUND_PRICE_ONLY" | "REFUND_FULL_MINUS_PROVIDER_FEE";
+        };
+        NotificationList: {
+            items: components["schemas"]["Item"][];
+            /** Format: int64 */
+            unread: number;
+        };
+        OpenDisputeRequest: {
+            note: string;
+            /** Format: uuid */
+            orderId: string;
+            photoKeys?: string[];
+            /** @enum {string} */
+            reason: "NOT_RECEIVED" | "NOT_AS_DESCRIBED" | "DAMAGED" | "FAKE";
+        };
+        OrderList: {
+            items: components["schemas"]["OrderView"][];
+        };
+        OrderPage: {
+            items: components["schemas"]["OrderView"][];
+            nextCursor?: string;
+        };
+        OrderView: {
+            /** Format: date-time */
+            autoReleaseAt?: string;
+            checkoutUrl?: string;
+            closeReason?: string;
+            /** Format: date-time */
+            completedAt?: string;
+            coverUrl?: string;
+            /** Format: date-time */
+            createdAt: string;
+            delivery?: components["schemas"]["DeliveryView"];
+            /** Format: date-time */
+            expiresAt: string;
+            /** Format: date-time */
+            graceUntil?: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            listingId: string;
+            /** Format: date-time */
+            paidAt?: string;
+            paymentHeld: boolean;
+            /** Format: int64 */
+            priceKobo: number;
+            /** Format: int32 */
+            quantity: number;
+            ref: string;
+            refund?: components["schemas"]["RefundView"];
+            /** Format: int64 */
+            serviceFeeKobo: number;
+            /** Format: date-time */
+            shipBy?: string;
+            /** Format: date-time */
+            shippedAt?: string;
+            /** @enum {string} */
+            status: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            storeName: string;
+            title: string;
+            /** Format: int64 */
+            totalKobo: number;
+            trackingNote?: string;
+            /** Format: int64 */
+            unitPriceKobo: number;
+            /** Format: uuid */
+            vendorId: string;
+        };
         Page: {
             items: components["schemas"]["AuditEntry"][];
             /** Format: uuid */
             nextCursor?: string;
+        };
+        PasswordResetRequest: {
+            code: string;
+            /** Format: email */
+            email: string;
+            newPassword: string;
+        };
+        PayoutAccountView: {
+            accountName: string;
+            accountNumber: string;
+            bankName: string;
+        };
+        Photo: {
+            /** Format: uuid */
+            id: string;
+            url: string;
+        };
+        PhotoUploadRequest: {
+            contentType: string;
+            /**
+             * Format: int64
+             * @description File size in bytes, up to 5 MB
+             */
+            size: number;
+        };
+        PhotoUploadResponse: {
+            contentType: string;
+            /**
+             * Format: int64
+             * @description Seconds the URL stays valid
+             */
+            expiresInSeconds: number;
+            key: string;
+            uploadUrl: string;
+        };
+        PlaceOrderRequest: {
+            delivery: components["schemas"]["AddressRequest"];
+            /** Format: uuid */
+            listingId: string;
+            /** Format: int32 */
+            quantity: number;
         };
         ProfileResponse: {
             bankAccount: components["schemas"]["BankAccountView"];
@@ -378,8 +1586,102 @@ export interface components {
             /** @enum {string} */
             tier: "NEW" | "STANDARD";
         };
+        QuoteResponse: {
+            /** Format: int32 */
+            feeVersion: number;
+            /** Format: int64 */
+            priceKobo: number;
+            /** Format: int64 */
+            serviceFeeKobo: number;
+            /** Format: int64 */
+            totalKobo: number;
+        };
+        ReasonRequest: {
+            reason?: string;
+        };
         RefreshRequest: {
             refreshToken: string;
+        };
+        RefundView: {
+            /** Format: int64 */
+            amountKobo: number;
+            /** @enum {string} */
+            kind?: "PRICE_ONLY" | "FULL_MINUS_PROVIDER_FEE";
+            /** Format: date-time */
+            refundedAt?: string;
+            /** Format: date-time */
+            requestedAt?: string;
+            /** @enum {string} */
+            status: "PENDING" | "PROCESSED" | "FAILED";
+        };
+        RejectRequest: {
+            reason: string;
+        };
+        RequiredReasonRequest: {
+            reason: string;
+        };
+        ResolveRequest: {
+            note: string;
+            /** @enum {string} */
+            resolution: "RELEASED_TO_SELLER" | "REFUNDED_TO_BUYER";
+        };
+        RespondRequest: {
+            note: string;
+            photoKeys?: string[];
+        };
+        Run: {
+            /** Format: int64 */
+            chargedKobo: number;
+            /** Format: int64 */
+            collectedKobo?: number;
+            /** Format: date */
+            day: string;
+            /** Format: int64 */
+            escrowKobo: number;
+            /** Format: uuid */
+            id: string;
+            /** Format: int64 */
+            pendingKobo: number;
+            problems: string[];
+            /** Format: date-time */
+            ranAt: string;
+            status: string;
+        };
+        SearchPage: {
+            items: components["schemas"]["ListingCard"][];
+            nextCursor?: string;
+            /** Format: int64 */
+            total?: number;
+        };
+        SellerOrderSummary: {
+            /** Format: int64 */
+            awaitingPayment: number;
+            /** Format: int64 */
+            completed: number;
+            /** Format: int64 */
+            disputed: number;
+            /** Format: int64 */
+            inTransit: number;
+            /** Format: int64 */
+            overdue: number;
+            /** Format: int64 */
+            salesLast30DaysKobo: number;
+            /** Format: int64 */
+            toShip: number;
+        };
+        ShipRequest: {
+            /** @description Courier and tracking number, optional */
+            trackingNote?: string;
+        };
+        Statement: {
+            items: components["schemas"]["MovementView"][];
+        };
+        StoreView: {
+            /** Format: int32 */
+            completedOrders: number;
+            /** Format: uuid */
+            id: string;
+            name: string;
         };
         TokenResponse: {
             accessToken: string;
@@ -389,6 +1691,10 @@ export interface components {
             /** Format: date-time */
             refreshTokenExpiresAt: string;
             tokenType: string;
+        };
+        UnreadCount: {
+            /** Format: int64 */
+            unread: number;
         };
         UpdateProfileRequest: {
             firstName?: string;
@@ -403,6 +1709,46 @@ export interface components {
             /** @example 08031234567 */
             phone: string;
         };
+        WalletView: {
+            /** Format: int64 */
+            approvalAboveKobo: number;
+            /** Format: int64 */
+            availableKobo: number;
+            /** Format: int64 */
+            minimumWithdrawalKobo: number;
+            payoutAccount?: components["schemas"]["PayoutAccountView"];
+            /** Format: int64 */
+            pendingKobo: number;
+            /** Format: int64 */
+            processingKobo: number;
+            withdrawals: components["schemas"]["WithdrawalView"][];
+        };
+        WithdrawRequest: {
+            /**
+             * Format: int64
+             * @description Kobo; minimum ₦1,000
+             */
+            amountKobo: number;
+            code: string;
+        };
+        WithdrawalView: {
+            accountName: string;
+            accountNumber: string;
+            /** Format: int64 */
+            amountKobo: number;
+            bankName: string;
+            /** Format: date-time */
+            completedAt?: string;
+            /** Format: date-time */
+            createdAt: string;
+            failureReason?: string;
+            /** Format: uuid */
+            id: string;
+            /** @enum {string} */
+            status: "AWAITING_APPROVAL" | "QUEUED" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "REJECTED" | "REVERSED";
+            /** Format: int64 */
+            transferCostKobo?: number;
+        };
     };
     responses: never;
     parameters: never;
@@ -412,7 +1758,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list: {
+    list_4: {
         parameters: {
             query?: {
                 cursor?: string | null;
@@ -433,6 +1779,303 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Page"];
+                };
+            };
+        };
+    };
+    adminList: {
+        parameters: {
+            query?: {
+                status?: "AWAITING_SELLER" | "AWAITING_ADMIN" | "RESOLVED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminDisputeView"][];
+                };
+            };
+        };
+    };
+    adminGet: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminDisputeView"];
+                };
+            };
+        };
+    };
+    resolve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ResolveRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminDisputeView"];
+                };
+            };
+        };
+    };
+    list_3: {
+        parameters: {
+            query?: {
+                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderPage"];
+                };
+            };
+        };
+    };
+    heldPayments: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderList"];
+                };
+            };
+        };
+    };
+    get_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminOrderView"];
+                };
+            };
+        };
+    };
+    refundHeldPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequiredReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminOrderView"];
+                };
+            };
+        };
+    };
+    retryRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminOrderView"];
+                };
+            };
+        };
+    };
+    recent: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Run"][];
+                };
+            };
+        };
+    };
+    run: {
+        parameters: {
+            query?: {
+                day?: string | null;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Run"];
+                };
+            };
+        };
+    };
+    list_2: {
+        parameters: {
+            query?: {
+                status?: "AWAITING_APPROVAL" | "QUEUED" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "REJECTED" | "REVERSED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminWithdrawalView"][];
+                };
+            };
+        };
+    };
+    approve: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminWithdrawalView"];
+                };
+            };
+        };
+    };
+    reject: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RejectRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminWithdrawalView"];
                 };
             };
         };
@@ -555,6 +2198,54 @@ export interface operations {
             };
         };
     };
+    forgotPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EmailRequest"];
+            };
+        };
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CodeSentResponse"];
+                };
+            };
+        };
+    };
+    resetPassword: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PasswordResetRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["TokenResponse"];
+                };
+            };
+        };
+    };
     refresh: {
         parameters: {
             query?: never;
@@ -627,6 +2318,191 @@ export interface operations {
             };
         };
     };
+    mine_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeView"][];
+                };
+            };
+        };
+    };
+    open: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenDisputeRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeView"];
+                };
+            };
+        };
+    };
+    photoUpload_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["EvidenceUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EvidenceUploadResponse"];
+                };
+            };
+        };
+    };
+    get_4: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeView"];
+                };
+            };
+        };
+    };
+    newest: {
+        parameters: {
+            query?: {
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingPage"];
+                };
+            };
+        };
+    };
+    categories: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["CategoryView"][];
+                };
+            };
+        };
+    };
+    search: {
+        parameters: {
+            query?: {
+                q?: string | null;
+                category?: "PHONES_TABLETS" | "ELECTRONICS" | "COMPUTERS" | "FASHION" | "BEAUTY" | "HOME" | "APPLIANCES" | "BABY_KIDS" | "SPORTS" | "VEHICLE_PARTS" | "HOBBIES" | "OTHER" | null;
+                minPriceKobo?: number | null;
+                maxPriceKobo?: number | null;
+                condition?: "NEW" | "LIKE_NEW" | "USED" | null;
+                state?: string | null;
+                sort?: "RELEVANCE" | "NEWEST" | "PRICE_LOW" | "PRICE_HIGH";
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SearchPage"];
+                };
+            };
+        };
+    };
+    get_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"];
+                };
+            };
+        };
+    };
     me: {
         parameters: {
             query?: never;
@@ -667,6 +2543,293 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TokenResponse"];
+                };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["NotificationList"];
+                };
+            };
+        };
+    };
+    markRead: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["MarkReadRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    unread: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UnreadCount"];
+                };
+            };
+        };
+    };
+    mine_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderList"];
+                };
+            };
+        };
+    };
+    place: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PlaceOrderRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    quote: {
+        parameters: {
+            query: {
+                listingId: string;
+                quantity?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["QuoteResponse"];
+                };
+            };
+        };
+    };
+    get_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    cancel_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    checkout: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    confirm: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    receipt: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/pdf": string;
+                };
+            };
+        };
+    };
+    verifyPayment: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    forOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                orderId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeView"];
                 };
             };
         };
@@ -715,6 +2878,52 @@ export interface operations {
             };
         };
     };
+    sellerDisputes: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeView"][];
+                };
+            };
+        };
+    };
+    respond: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RespondRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["DisputeView"];
+                };
+            };
+        };
+    };
     submitKyc: {
         parameters: {
             query?: never;
@@ -735,6 +2944,357 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ProfileResponse"];
+                };
+            };
+        };
+    };
+    mine: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"][];
+                };
+            };
+        };
+    };
+    create: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingRequest"];
+            };
+        };
+        responses: {
+            /** @description Created */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"];
+                };
+            };
+        };
+    };
+    get: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"];
+                };
+            };
+        };
+    };
+    edit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ListingRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"];
+                };
+            };
+        };
+    };
+    remove: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    pause: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"];
+                };
+            };
+        };
+    };
+    attachPhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AttachPhotoRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"];
+                };
+            };
+        };
+    };
+    photoUpload: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["PhotoUploadRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["PhotoUploadResponse"];
+                };
+            };
+        };
+    };
+    removePhoto: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"];
+                };
+            };
+        };
+    };
+    makeCover: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+                photoId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"];
+                };
+            };
+        };
+    };
+    publish: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ListingDetail"];
+                };
+            };
+        };
+    };
+    list: {
+        parameters: {
+            query?: {
+                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderPage"];
+                };
+            };
+        };
+    };
+    summary: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerOrderSummary"];
+                };
+            };
+        };
+    };
+    cancel: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["RequiredReasonRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    ship: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: {
+            content: {
+                "application/json": components["schemas"]["ShipRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
                 };
             };
         };
@@ -804,6 +3364,91 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["ProfileResponse"];
                 };
+            };
+        };
+    };
+    get_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WalletView"];
+                };
+            };
+        };
+    };
+    statement: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["Statement"];
+                };
+            };
+        };
+    };
+    withdraw: {
+        parameters: {
+            query?: never;
+            header: {
+                /** @description Unique per withdrawal, e.g. a UUID */
+                "Idempotency-Key": string;
+            };
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WithdrawRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["WithdrawalView"];
+                };
+            };
+        };
+    };
+    sendCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Accepted */
+            202: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };

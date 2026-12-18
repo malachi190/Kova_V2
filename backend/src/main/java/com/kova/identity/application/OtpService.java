@@ -1,7 +1,7 @@
 package com.kova.identity.application;
 
 import com.kova.identity.domain.OtpPurpose;
-import com.kova.notifications.api.Notifier;
+import com.kova.shared.notify.Notifier;
 import com.kova.shared.crypto.SecretHasher;
 import com.kova.shared.ratelimit.RateLimiter;
 import java.time.Duration;

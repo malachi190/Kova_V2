@@ -1,91 +1,140 @@
-import { ArrowRight, BadgeCheck, Banknote, ShoppingBag, Store } from "lucide-react";
+import { ArrowRight, BadgeCheck, ShieldCheck, Truck, WifiOff } from "lucide-react";
 import Link from "next/link";
-import { EscrowScene } from "@/components/brand/escrow-scene";
-import { buttonVariants } from "@/components/ui/button";
+import { Suspense } from "react";
+import { Empty } from "@/components/market/bits";
+import { ListingCard, ListingGridSkeleton } from "@/components/market/listing-card";
+import { ListingFeed } from "@/components/market/listing-feed";
+import { SearchBar } from "@/components/market/search-bar";
+import { CATEGORIES } from "@/lib/categories";
+import { categories, latestListings, search } from "@/lib/server/public-api";
 
-const steps = [
-  { title: "Find it on Kova", body: "Browse listings from sellers who verified their identity before they could sell." },
-  { title: "Pay, and Kova holds it", body: "The seller can see the money is there, but can't touch it yet." },
-  { title: "Confirm delivery. The seller gets paid.", body: "The money moves when your order arrives. Something wrong? Open a dispute and it stays put." },
-];
-
-const sellerPoints = [
-  { icon: Store, title: "Your own store", body: "One page for everything you sell, where buyers across Nigeria can find it." },
-  { icon: BadgeCheck, title: "A verified badge", body: "Verify your identity once. Buyers see you're real before they pay." },
-  { icon: Banknote, title: "Paid to your bank", body: "When the buyer confirms delivery, the money goes to your verified account." },
-];
+const tries = ["iPhone", "Sneakers", "Laptop", "Fridge", "PS5", "Baby stroller"];
 
 export default function Home() {
   return (
     <>
       <section className="relative overflow-hidden bg-forest text-white">
-        <div aria-hidden className="pointer-events-none absolute -top-40 -left-40 size-[28rem] rounded-full bg-leaf/50 blur-3xl" />
-        <div className="relative mx-auto grid max-w-6xl items-center gap-14 px-4 pt-14 pb-20 sm:px-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] lg:py-24">
-          <div className="grid gap-6">
-            <h1 className="animate-rise text-[44px] font-bold sm:text-[60px]">Shop from verified sellers.</h1>
-            <p className="max-w-xl animate-rise text-lg text-white/80 [animation-delay:120ms]">
-              <span className="block font-semibold text-white">Your money waits until your order arrives.</span>
-              Kova is a marketplace with the safety built in. We hold your payment and release it to the seller only when
-              you confirm delivery.
-            </p>
-            <div className="flex animate-rise flex-wrap gap-3 [animation-delay:240ms]">
-              <Link href="/login" className={buttonVariants({ variant: "sun", size: "lg", className: "max-sm:w-full" })}>
-                <ShoppingBag data-icon="inline-start" className="size-5" />
-                Start shopping
+        <div aria-hidden className="pointer-events-none absolute -top-48 -right-32 size-[30rem] rounded-full bg-leaf/45 blur-3xl" />
+        <div aria-hidden className="pointer-events-none absolute -bottom-40 -left-24 size-[22rem] rounded-full bg-sun/15 blur-3xl" />
+        <div className="relative mx-auto grid max-w-7xl justify-items-center gap-5 px-4 pt-10 pb-24 text-center sm:px-6 sm:pt-14 sm:pb-28">
+          <SearchBar size="hero" />
+          <p className="flex flex-wrap justify-center gap-x-3 gap-y-1 text-sm text-white/70">
+            <span>Try:</span>
+            {tries.map((t) => (
+              <Link key={t} href={`/search?q=${encodeURIComponent(t)}`} className="font-semibold text-white/90 underline-offset-4 hover:text-sun hover:underline">
+                {t}
               </Link>
-              <Link
-                href="/vendor/signup"
-                className={buttonVariants({ variant: "outline", size: "lg", className: "border-white/30 bg-transparent max-sm:w-full text-white hover:bg-white/10 hover:text-white" })}
-              >
-                <Store data-icon="inline-start" className="size-5" />
-                Sell on Kova
-              </Link>
-            </div>
+            ))}
+          </p>
+          <div className="mt-4 grid max-w-3xl gap-3">
+            <h1 className="text-[34px] font-bold sm:text-[48px]">
+              Kova<span className="text-sun">.</span> Shop from verified sellers.
+            </h1>
+            <p className="text-lg text-white/80">Your money waits until your order arrives.</p>
           </div>
-          <EscrowScene className="pb-6" />
-        </div>
-      </section>
-
-      <section className="mx-auto max-w-6xl px-4 py-20 sm:px-6">
-        <h2 className="max-w-xl text-[32px] font-bold sm:text-[40px]">How it works</h2>
-        <ol className="mt-10 grid gap-4 md:grid-cols-3">
-          {steps.map((s, i) => (
-            <li key={s.title} className="grid content-start gap-3 rounded-3xl bg-card p-6 ring-1 ring-black/5">
-              <span className="grid size-11 place-items-center rounded-full bg-mint font-display text-lg font-bold text-forest">{i + 1}</span>
-              <h3 className="text-xl font-bold">{s.title}</h3>
-              <p className="text-muted-foreground">{s.body}</p>
-            </li>
-          ))}
-        </ol>
-      </section>
-
-      <section className="bg-sun text-forest">
-        <div className="mx-auto grid max-w-6xl gap-10 px-4 py-20 sm:px-6 lg:grid-cols-[minmax(0,0.9fr)_minmax(0,1.1fr)]">
-          <div className="grid content-start gap-5">
-            <h2 className="text-[32px] font-bold sm:text-[40px]">Open a store on Kova.</h2>
-            <p className="text-lg text-forest/80">
-              Reach buyers who are ready to pay, because they know their money is safe. You focus on orders, we handle the trust.
-            </p>
-            <Link href="/vendor/signup" className={buttonVariants({ size: "lg", className: "justify-self-start bg-forest hover:bg-forest-soft" })}>
-              Open your store
-              <ArrowRight data-icon="inline-end" className="size-5" />
-            </Link>
-          </div>
-          <ul className="grid gap-3">
-            {sellerPoints.map((p) => (
-              <li key={p.title} className="flex gap-4 rounded-3xl bg-white/60 p-5">
-                <span className="grid size-12 shrink-0 place-items-center rounded-2xl bg-forest text-sun">
-                  <p.icon className="size-6" />
-                </span>
-                <div className="grid gap-1">
-                  <h3 className="text-lg font-bold">{p.title}</h3>
-                  <p className="text-forest/75">{p.body}</p>
-                </div>
+          <ul className="flex flex-wrap justify-center gap-2 text-sm">
+            {[
+              { icon: BadgeCheck, text: "ID-verified sellers" },
+              { icon: ShieldCheck, text: "Payment held until delivery" },
+              { icon: Truck, text: "Not shipped in time? Auto refund" },
+            ].map((t) => (
+              <li key={t.text} className="flex items-center gap-1.5 rounded-full bg-white/10 px-3 py-1.5 font-semibold">
+                <t.icon className="size-4 text-sun" aria-hidden /> {t.text}
               </li>
             ))}
           </ul>
         </div>
       </section>
+
+      <div className="mx-auto grid max-w-7xl gap-10 px-4 sm:px-6">
+        <section aria-labelledby="categories" className="relative -mt-14 rounded-[2rem] bg-card p-4 shadow-[0_24px_60px_-30px_rgba(11,59,44,0.45)] ring-1 ring-black/5 sm:p-6">
+          <h2 id="categories" className="sr-only">
+            Categories
+          </h2>
+          <Suspense fallback={<CategoryTiles counts={null} />}>
+            <CategoriesWithCounts />
+          </Suspense>
+        </section>
+
+        <section aria-labelledby="latest" className="grid gap-5">
+          <SectionHead id="latest" title="Just listed" href="/search?sort=NEWEST" />
+          <Suspense fallback={<ListingGridSkeleton count={10} />}>
+            <Latest />
+          </Suspense>
+        </section>
+
+        <Suspense fallback={null}>
+          <Shelves />
+        </Suspense>
+      </div>
     </>
   );
+}
+
+function SectionHead({ id, title, href, count }: { id?: string; title: string; href: string; count?: number }) {
+  return (
+    <div className="flex items-end justify-between gap-3">
+      <h2 id={id} className="text-[24px] font-bold sm:text-[30px]">
+        {title}
+        {count ? <span className="ml-2 align-middle font-sans text-base font-semibold text-muted-foreground">{count.toLocaleString()} for sale</span> : null}
+      </h2>
+      <Link href={href} className="flex shrink-0 items-center gap-1 text-sm font-semibold text-primary hover:underline">
+        See all <ArrowRight className="size-4" aria-hidden />
+      </Link>
+    </div>
+  );
+}
+
+async function CategoriesWithCounts() {
+  const list = await categories();
+  return <CategoryTiles counts={list ? Object.fromEntries(list.map((c) => [c.code, c.liveListings])) : null} />;
+}
+
+function CategoryTiles({ counts }: { counts: Record<string, number> | null }) {
+  return (
+    <ul className="grid grid-cols-3 gap-2 sm:grid-cols-4 lg:grid-cols-6 sm:gap-3">
+      {CATEGORIES.map((c) => (
+        <li key={c.code}>
+          <Link href={`/search?category=${c.code}`} className="group grid h-full justify-items-center gap-2 rounded-2xl p-3 text-center transition-colors hover:bg-muted">
+            <span className={`grid size-14 place-items-center rounded-2xl transition-transform group-hover:-translate-y-0.5 sm:size-16 ${c.tint}`}>
+              <c.icon className="size-7" aria-hidden />
+            </span>
+            <span className="text-[13px] leading-tight font-semibold sm:text-sm">{c.label}</span>
+            <span className="text-xs text-muted-foreground">{counts ? `${(counts[c.code] ?? 0).toLocaleString()} ads` : " "}</span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+async function Latest() {
+  const first = await latestListings();
+  if (!first) {
+    return (
+      <Empty icon={WifiOff} title="Listings didn't load">
+        We couldn&apos;t reach Kova just now. Refresh the page in a moment.
+      </Empty>
+    );
+  }
+  return <ListingFeed first={first} />;
+}
+
+/** A row for each of the three busiest categories. */
+async function Shelves() {
+  const list = await categories();
+  const top = (list ?? []).filter((c) => c.liveListings > 0 && c.code !== "OTHER").sort((a, b) => b.liveListings - a.liveListings).slice(0, 3);
+  const shelves = await Promise.all(top.map(async (c) => ({ c, page: await search({ category: c.code, sort: "NEWEST", limit: "6" }) })));
+  return shelves
+    .filter((s) => s.page?.items.length)
+    .map(({ c, page }) => (
+      <section key={c.code} aria-labelledby={`shelf-${c.code}`} className="grid gap-5">
+        <SectionHead id={`shelf-${c.code}`} title={c.label} href={`/search?category=${c.code}`} count={c.liveListings} />
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-6">
+          {page!.items.map((l) => (
+            <ListingCard key={l.id} listing={l} />
+          ))}
+        </div>
+      </section>
+    ));
 }

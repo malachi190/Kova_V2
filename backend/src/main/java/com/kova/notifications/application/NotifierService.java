@@ -1,6 +1,6 @@
 package com.kova.notifications.application;
 
-import com.kova.notifications.api.Notifier;
+import com.kova.shared.notify.Notifier;
 import java.time.Duration;
 import java.util.Map;
 import org.springframework.stereotype.Service;

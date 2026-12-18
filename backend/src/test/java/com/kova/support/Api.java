@@ -44,6 +44,14 @@ public class Api {
         return call(HttpMethod.PATCH, path, body, token);
     }
 
+    public Response put(String path, Object body, @Nullable String token) {
+        return call(HttpMethod.PUT, path, body, token);
+    }
+
+    public Response delete(String path, @Nullable String token) {
+        return call(HttpMethod.DELETE, path, null, token);
+    }
+
     private Response call(HttpMethod method, String path, @Nullable Object body, @Nullable String token) {
         RestClient.RequestBodySpec spec = http.method(method).uri(path);
         if (token != null) {

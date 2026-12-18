@@ -1,4 +1,4 @@
-/** Vendor REST endpoints. No Java interfaces for other modules yet; catalog will need one in Phase 2. */
+/** Vendor REST endpoints and {@link com.kova.vendor.api.VendorDirectory} for other modules. */
 @NamedInterface("api")
 package com.kova.vendor.api;
 

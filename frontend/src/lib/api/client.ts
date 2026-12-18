@@ -59,8 +59,10 @@ export async function sessionCall(path: string, body: unknown, withAuth = false)
 }
 
 /** A sentence to show for an API error. */
-export function describe(problem: Problem | undefined | null): string {
-  if (!problem) return "Something went wrong. Try again.";
+export function describe(error: unknown): string {
+  const problem = error as Problem | undefined | null;
+  if (!problem || typeof problem !== "object") return "Something went wrong. Try again.";
+  if (error instanceof Error) return error.message;
   if (problem.errors?.length) return problem.errors.map((e) => `${e.field}: ${e.message}`).join(" · ");
   return problem.detail ?? problem.title ?? "Something went wrong. Try again.";
 }

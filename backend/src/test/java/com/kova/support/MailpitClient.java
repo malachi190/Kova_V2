@@ -43,6 +43,14 @@ public class MailpitClient {
         return extractCode(latest(email, "is your Kova code").get("Subject").asString());
     }
 
+    /** How many emails to this address have this text in the subject. */
+    public int count(String to, String subjectPart) {
+        JsonNode result = http.get().uri(b -> b.path("/api/v1/search")
+                        .queryParam("query", "to:\"" + to + "\" subject:\"" + subjectPart + "\"").build())
+                .retrieve().body(JsonNode.class);
+        return result.get("messages").size();
+    }
+
     public int count(String to) {
         JsonNode result = http.get().uri(b -> b.path("/api/v1/search").queryParam("query", "to:\"" + to + "\"").build())
                 .retrieve().body(JsonNode.class);

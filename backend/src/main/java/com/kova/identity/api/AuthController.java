@@ -5,6 +5,7 @@ import com.kova.identity.api.AuthDtos.CodeSentResponse;
 import com.kova.identity.api.AuthDtos.EmailCodeRequest;
 import com.kova.identity.api.AuthDtos.EmailRequest;
 import com.kova.identity.api.AuthDtos.LoginRequest;
+import com.kova.identity.api.AuthDtos.PasswordResetRequest;
 import com.kova.identity.api.AuthDtos.RefreshRequest;
 import com.kova.identity.api.AuthDtos.TokenResponse;
 import com.kova.identity.api.AuthDtos.VendorSignupRequest;
@@ -58,6 +59,22 @@ class AuthController {
     @Operation(summary = "Email + password (vendors).")
     TokenResponse login(@Valid @RequestBody LoginRequest request) {
         return TokenResponse.of(auth.passwordLogin(request.email(), request.password()));
+    }
+
+    @PostMapping("/password/forgot")
+    @ResponseStatus(HttpStatus.ACCEPTED)
+    @RateLimit("otp-send")
+    @Operation(summary = "Forgot password, step 1: email a reset code (seller accounts). Same answer for every email.")
+    CodeSentResponse forgotPassword(@Valid @RequestBody EmailRequest request) {
+        auth.sendPasswordResetCode(request.email());
+        return codeSent("If this email has a Kova store account, a code is on its way.");
+    }
+
+    @PostMapping("/password/reset")
+    @RateLimit("otp-verify")
+    @Operation(summary = "Forgot password, step 2: code + new password. Signs out other devices and signs this one in.")
+    TokenResponse resetPassword(@Valid @RequestBody PasswordResetRequest request) {
+        return TokenResponse.of(auth.resetPassword(request.email(), request.code(), request.newPassword()));
     }
 
     @PostMapping("/buyer/code")
