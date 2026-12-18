@@ -1,10 +1,10 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Banknote, CircleCheck, CreditCard, Scale, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowRight, Banknote, CircleCheck, CreditCard, Scale, Vault, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { PageTitle } from "@/components/market/bits";
-import { useAdminDisputes, useAdminWithdrawals, useFailedRefunds, useHeldPayments, useReconciliation } from "@/lib/api/admin";
-import { day } from "@/lib/format";
+import { useAdminDisputes, useAdminWithdrawals, useEscrowOverview, useFailedRefunds, useHeldPayments, useReconciliation } from "@/lib/api/admin";
+import { day, naira } from "@/lib/format";
 import { AdminOnly } from "@/components/gates";
 
 function AdminHomeContent() {
@@ -17,6 +17,7 @@ function AdminHomeContent() {
   return (
     <div className="grid animate-rise gap-6">
       <PageTitle title="Today">What needs a person to look at it.</PageTitle>
+      <EscrowStrip />
       <div className="grid gap-3 sm:grid-cols-2">
         <Tile href="/admin/withdrawals" icon={Banknote} count={withdrawals.data?.length} label="withdrawals to approve" />
         <Tile href="/admin/disputes" icon={AlertTriangle} count={disputes.data?.length} label="disputes to decide" />
@@ -33,6 +34,32 @@ function AdminHomeContent() {
         </Link>
       </div>
     </div>
+  );
+}
+
+/** A one-line view of the escrow page: held, available, processing. */
+function EscrowStrip() {
+  const escrow = useEscrowOverview();
+  const t = escrow.data;
+  return (
+    <Link href="/admin/escrow" className="flex flex-wrap items-center gap-x-8 gap-y-3 rounded-3xl bg-forest p-5 text-white hover:bg-forest/95">
+      <span className="grid size-12 place-items-center rounded-2xl bg-white/10 text-sun">
+        <Vault className="size-6" aria-hidden />
+      </span>
+      {[
+        ["Held in escrow", t?.heldKobo],
+        ["Available to sellers", t?.availableKobo],
+        ["Processing", t?.processingKobo],
+      ].map(([label, kobo]) => (
+        <span key={label as string} className="grid">
+          <span className="text-sm text-white/70">{label}</span>
+          <span className="font-display text-xl font-bold">{kobo === undefined ? "…" : naira(kobo as number)}</span>
+        </span>
+      ))}
+      <span className="ml-auto flex items-center gap-1 text-sm font-semibold text-sun">
+        Open escrow <ArrowRight className="size-4" aria-hidden />
+      </span>
+    </Link>
   );
 }
 

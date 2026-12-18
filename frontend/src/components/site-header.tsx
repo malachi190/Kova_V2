@@ -47,6 +47,8 @@ function Actions() {
   const router = useRouter();
   const me = useMe();
   const roles = me.data?.roles ?? [];
+  // Admin accounts don't shop or sell: their orders and money tools live in the admin area.
+  const admin = roles.includes("ADMIN");
   const ghost = buttonVariants({ variant: "ghost", size: "sm" });
 
   if (session === undefined) return <div className="h-10" />;
@@ -66,16 +68,18 @@ function Actions() {
   }
   return (
     <nav className="flex shrink-0 items-center gap-0.5 sm:gap-1">
-      {roles.includes("ADMIN") ? (
+      {admin ? (
         <Link href="/admin" className={ghost} aria-label="Admin">
           <ShieldCheck data-icon="inline-start" />
           <span className="max-lg:sr-only">Admin</span>
         </Link>
       ) : null}
-      <Link href="/orders" className={ghost} aria-label="Orders">
-        <Package data-icon="inline-start" />
-        <span className="max-lg:sr-only">Orders</span>
-      </Link>
+      {admin ? null : (
+        <Link href="/orders" className={ghost} aria-label="Orders">
+          <Package data-icon="inline-start" />
+          <span className="max-lg:sr-only">Orders</span>
+        </Link>
+      )}
       <NotificationBell />
       <Link href="/account" className={ghost} aria-label="Account">
         <UserRound data-icon="inline-start" />
@@ -93,7 +97,7 @@ function Actions() {
         <LogOut data-icon="inline-start" />
         <span className="max-xl:sr-only">Sign out</span>
       </Button>
-      {roles.includes("VENDOR") ? (
+      {admin ? null : roles.includes("VENDOR") ? (
         <Link href="/seller" className={buttonVariants({ variant: "sun", size: "sm", className: "ml-1" })}>
           <LayoutDashboard data-icon="inline-start" />
           <span className="max-sm:sr-only">My store</span>

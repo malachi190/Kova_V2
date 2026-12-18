@@ -71,6 +71,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/escrow": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Totals: held in escrow, available in sellers' wallets, withdrawals processing, paid out, released, refunded, Kova's fees and the Paystack balance. */
+        get: operations["overview"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/escrow/sellers": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Sellers by money: filter HELD, AVAILABLE, PROCESSING, PAID_OUT (only those with some, largest first) or ALL (by total owed). q = part of a store name. 50 a page; continue with nextCursor. */
+        get: operations["sellers"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/orders": {
         parameters: {
             query?: never;
@@ -1304,6 +1338,24 @@ export interface components {
             /** Format: email */
             email: string;
         };
+        EscrowOverview: {
+            /** Format: int64 */
+            availableKobo: number;
+            /** Format: int64 */
+            feeRevenueKobo: number;
+            /** Format: int64 */
+            heldKobo: number;
+            /** Format: int64 */
+            paidOutKobo: number;
+            /** Format: int64 */
+            paystackBalanceKobo: number;
+            /** Format: int64 */
+            processingKobo: number;
+            /** Format: int64 */
+            refundedKobo: number;
+            /** Format: int64 */
+            releasedKobo: number;
+        };
         EventView: {
             actor: string;
             /** Format: date-time */
@@ -1653,6 +1705,27 @@ export interface components {
             /** Format: int64 */
             total?: number;
         };
+        SellerMoneyPage: {
+            items: components["schemas"]["SellerMoneyView"][];
+            nextCursor?: string;
+        };
+        SellerMoneyView: {
+            /** Format: int64 */
+            availableKobo: number;
+            /** Format: int64 */
+            heldKobo: number;
+            /** Format: int64 */
+            owedKobo: number;
+            /** Format: int64 */
+            paidOutKobo: number;
+            /** Format: int64 */
+            processingKobo: number;
+            /** Format: int64 */
+            releasedKobo: number;
+            storeName: string;
+            /** Format: uuid */
+            vendorId: string;
+        };
         SellerOrderSummary: {
             /** Format: int64 */
             awaitingPayment: number;
@@ -1849,6 +1922,51 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["AdminDisputeView"];
+                };
+            };
+        };
+    };
+    overview: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["EscrowOverview"];
+                };
+            };
+        };
+    };
+    sellers: {
+        parameters: {
+            query?: {
+                filter?: "ALL" | "HELD" | "AVAILABLE" | "PROCESSING" | "PAID_OUT";
+                q?: string | null;
+                cursor?: string | null;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerMoneyPage"];
                 };
             };
         };

@@ -1,6 +1,7 @@
 package com.kova.ledger.application;
 
 import com.kova.ledger.api.Account;
+import com.kova.ledger.api.AccountType;
 import com.kova.ledger.api.AccountType.Side;
 import com.kova.ledger.api.InsufficientBalanceException;
 import com.kova.ledger.api.JournalEntry;
@@ -11,11 +12,14 @@ import com.kova.shared.money.Money;
 import java.sql.Timestamp;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.Collection;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.TreeMap;
 import java.util.UUID;
+import org.jspecify.annotations.Nullable;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.jdbc.core.simple.JdbcClient;
@@ -191,7 +195,7 @@ class LedgerService implements Ledger {
                 .param("limit", limit)
                 .query((rs, i) -> new Movement(rs.getTimestamp(1).toInstant(),
                         com.kova.ledger.api.EntryType.valueOf(rs.getString(2)), rs.getString(3),
-                        com.kova.ledger.api.AccountType.valueOf(rs.getString(4)), rs.getLong(5)))
+                        AccountType.valueOf(rs.getString(4)), rs.getLong(5)))
                 .list();
     }
 
@@ -224,5 +228,104 @@ class LedgerService implements Ledger {
                 .param("id", accountId)
                 .query(Long.class)
                 .single();
+    }
+
+    // ---- Escrow overview ------------------------------------------------------------------------
+
+    /** Per seller: current balances plus lifetime released and paid out, from the journal. */
+    private static final String SELLER_MONEY = """
+            WITH balances AS (
+                SELECT a.owner_id AS vendor_id,
+                       sum(CASE WHEN a.type = 'VENDOR_PENDING' THEN b.balance ELSE 0 END) AS held,
+                       sum(CASE WHEN a.type = 'VENDOR_AVAILABLE' THEN b.balance ELSE 0 END) AS available,
+                       sum(CASE WHEN a.type = 'WITHDRAWAL_PENDING' THEN b.balance ELSE 0 END) AS processing
+                FROM ledger_accounts a JOIN account_balances b ON b.account_id = a.id
+                WHERE a.owner_id IS NOT NULL
+                GROUP BY a.owner_id
+            ), history AS (
+                SELECT a.owner_id AS vendor_id,
+                       sum(CASE WHEN e.type = 'WITHDRAWAL_SUCCEEDED' AND a.type = 'WITHDRAWAL_PENDING' THEN l.debit
+                                WHEN e.type = 'WITHDRAWAL_REVERSED' AND a.type = 'VENDOR_AVAILABLE' THEN -l.credit
+                                ELSE 0 END) AS paid_out,
+                       sum(CASE WHEN e.type = 'RELEASE' AND a.type = 'VENDOR_AVAILABLE' THEN l.credit ELSE 0 END) AS released
+                FROM journal_lines l
+                JOIN journal_entries e ON e.id = l.entry_id
+                JOIN ledger_accounts a ON a.id = l.account_id
+                WHERE a.owner_id IS NOT NULL AND e.type IN ('WITHDRAWAL_SUCCEEDED', 'WITHDRAWAL_REVERSED', 'RELEASE')
+                GROUP BY a.owner_id
+            )
+            SELECT * FROM (
+                SELECT b.vendor_id, b.held, b.available, b.processing,
+                       coalesce(h.paid_out, 0) AS paid_out, coalesce(h.released, 0) AS released,
+                       b.held + b.available + b.processing AS owed
+                FROM balances b LEFT JOIN history h ON h.vendor_id = b.vendor_id
+            ) s
+            """;
+
+    @Override
+    @Transactional(readOnly = true)
+    public EscrowTotals escrowTotals() {
+        Map<String, Long> history = new HashMap<>();
+        jdbc.sql("""
+                        SELECT
+                          coalesce(sum(CASE WHEN e.type = 'WITHDRAWAL_SUCCEEDED' AND a.type = 'WITHDRAWAL_PENDING' THEN l.debit
+                                            WHEN e.type = 'WITHDRAWAL_REVERSED' AND a.type = 'VENDOR_AVAILABLE' THEN -l.credit
+                                            ELSE 0 END), 0) AS paid_out,
+                          coalesce(sum(CASE WHEN e.type = 'RELEASE' AND a.type = 'VENDOR_AVAILABLE' THEN l.credit ELSE 0 END), 0) AS released,
+                          coalesce(sum(CASE WHEN e.type LIKE 'REFUND%' AND a.type = 'VENDOR_PENDING' THEN l.debit ELSE 0 END), 0) AS refunded
+                        FROM journal_lines l
+                        JOIN journal_entries e ON e.id = l.entry_id
+                        JOIN ledger_accounts a ON a.id = l.account_id
+                        WHERE e.type IN ('WITHDRAWAL_SUCCEEDED', 'WITHDRAWAL_REVERSED', 'RELEASE', 'REFUND_PRICE_ONLY',
+                                         'REFUND_FULL_MINUS_PROVIDER_FEE')
+                        """)
+                .query((rs, i) -> {
+                    history.put("paid_out", rs.getLong("paid_out"));
+                    history.put("released", rs.getLong("released"));
+                    history.put("refunded", rs.getLong("refunded"));
+                    return null;
+                }).list();
+        return new EscrowTotals(total(AccountType.VENDOR_PENDING),
+                total(AccountType.VENDOR_AVAILABLE),
+                total(AccountType.WITHDRAWAL_PENDING),
+                Money.ofKobo(history.get("paid_out")), Money.ofKobo(history.get("released")),
+                Money.ofKobo(history.get("refunded")),
+                total(AccountType.PLATFORM_FEE_REVENUE),
+                total(AccountType.PAYSTACK_CLEARING));
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public List<SellerMoney> sellerMoney(SellerMoneyFilter filter, @Nullable Collection<UUID> onlyVendors,
+                                         @Nullable Long afterValue, @Nullable UUID afterVendor, int limit) {
+        if (onlyVendors != null && onlyVendors.isEmpty()) {
+            return List.of();
+        }
+        String column = switch (filter) {
+            case ALL -> "owed";
+            case HELD -> "held";
+            case AVAILABLE -> "available";
+            case PROCESSING -> "processing";
+            case PAID_OUT -> "paid_out";
+        };
+        StringBuilder where = new StringBuilder(filter == SellerMoneyFilter.ALL ? " WHERE (owed > 0 OR paid_out > 0)" : " WHERE " + column + " > 0");
+        Map<String, Object> params = new HashMap<>();
+        if (onlyVendors != null) {
+            where.append(" AND vendor_id IN (:vendors)");
+            params.put("vendors", onlyVendors);
+        }
+        if (afterValue != null && afterVendor != null) {
+            where.append(" AND (").append(column).append(", vendor_id) < (:afterValue, :afterVendor)");
+            params.put("afterValue", afterValue);
+            params.put("afterVendor", afterVendor);
+        }
+        params.put("limit", limit);
+        return jdbc.sql(SELLER_MONEY + where + " ORDER BY " + column + " DESC, vendor_id DESC LIMIT :limit")
+                .params(params)
+                .query((rs, i) -> new SellerMoney(rs.getObject("vendor_id", UUID.class), Money.ofKobo(rs.getLong("held")),
+                        Money.ofKobo(rs.getLong("available")), Money.ofKobo(rs.getLong("processing")),
+                        Money.ofKobo(rs.getLong("paid_out")), Money.ofKobo(rs.getLong("released")),
+                        Money.ofKobo(rs.getLong("owed"))))
+                .list();
     }
 }

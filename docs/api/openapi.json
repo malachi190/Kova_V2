@@ -471,6 +471,44 @@
         "required" : [ "email" ],
         "type" : "object"
       },
+      "EscrowOverview" : {
+        "properties" : {
+          "availableKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "feeRevenueKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "heldKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "paidOutKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "paystackBalanceKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "processingKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "refundedKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "releasedKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "availableKobo", "feeRevenueKobo", "heldKobo", "paidOutKobo", "paystackBalanceKobo", "processingKobo", "refundedKobo", "releasedKobo" ],
+        "type" : "object"
+      },
       "EventView" : {
         "properties" : {
           "actor" : {
@@ -1375,6 +1413,58 @@
         "required" : [ "items" ],
         "type" : "object"
       },
+      "SellerMoneyPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/SellerMoneyView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "SellerMoneyView" : {
+        "properties" : {
+          "availableKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "heldKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "owedKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "paidOutKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "processingKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "releasedKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "storeName" : {
+            "type" : "string"
+          },
+          "vendorId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "availableKobo", "heldKobo", "owedKobo", "paidOutKobo", "processingKobo", "releasedKobo", "storeName", "vendorId" ],
+        "type" : "object"
+      },
       "SellerOrderSummary" : {
         "properties" : {
           "awaitingPayment" : {
@@ -1801,6 +1891,83 @@
         } ],
         "summary" : "Admin: full release to the seller, or refund of the price to the buyer.",
         "tags" : [ "Disputes" ]
+      }
+    },
+    "/api/v1/admin/escrow" : {
+      "get" : {
+        "operationId" : "overview",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/EscrowOverview"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Totals: held in escrow, available in sellers' wallets, withdrawals processing, paid out, released, refunded, Kova's fees and the Paystack balance.",
+        "tags" : [ "Admin: escrow" ]
+      }
+    },
+    "/api/v1/admin/escrow/sellers" : {
+      "get" : {
+        "operationId" : "sellers",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "filter",
+          "required" : false,
+          "schema" : {
+            "default" : "ALL",
+            "enum" : [ "ALL", "HELD", "AVAILABLE", "PROCESSING", "PAID_OUT" ],
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "q",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : [ "string", "null" ]
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 50,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SellerMoneyPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Sellers by money: filter HELD, AVAILABLE, PROCESSING, PAID_OUT (only those with some, largest first) or ALL (by total owed). q = part of a store name. 50 a page; continue with nextCursor.",
+        "tags" : [ "Admin: escrow" ]
       }
     },
     "/api/v1/admin/orders" : {
@@ -4021,6 +4188,24 @@
     }
   },
   "tags" : [ {
+    "description" : "Money held, released, processing and paid out. ADMIN only.",
+    "name" : "Admin: escrow"
+  }, {
+    "description" : "Balances and withdrawals to your payout account.",
+    "name" : "Seller wallet"
+  }, {
+    "description" : "Store profile and onboarding (KYC, payout account).",
+    "name" : "Vendor"
+  }, {
+    "description" : "Orders for your listings.",
+    "name" : "Seller orders"
+  }, {
+    "description" : "Buy now, pay, track, confirm delivery.",
+    "name" : "Orders"
+  }, {
+    "description" : "The bell: updates about your orders, wallet and disputes.",
+    "name" : "Notifications"
+  }, {
     "description" : "The signed-in user's account.",
     "name" : "Me"
   }, {
@@ -4041,20 +4226,5 @@
   }, {
     "description" : "Something wrong with an order: buyer opens, seller responds, Kova decides.",
     "name" : "Disputes"
-  }, {
-    "description" : "Balances and withdrawals to your payout account.",
-    "name" : "Seller wallet"
-  }, {
-    "description" : "Store profile and onboarding (KYC, payout account).",
-    "name" : "Vendor"
-  }, {
-    "description" : "Orders for your listings.",
-    "name" : "Seller orders"
-  }, {
-    "description" : "Buy now, pay, track, confirm delivery.",
-    "name" : "Orders"
-  }, {
-    "description" : "The bell: updates about your orders, wallet and disputes.",
-    "name" : "Notifications"
   } ]
 }

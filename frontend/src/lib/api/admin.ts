@@ -72,3 +72,14 @@ export function useAdminOrder(id: string) {
     },
   });
 }
+
+export function useEscrowOverview() {
+  return useQuery({
+    queryKey: ["admin", "escrow"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/escrow");
+      if (error) throw error;
+      return data;
+    },
+  });
+}
