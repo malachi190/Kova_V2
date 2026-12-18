@@ -2,6 +2,10 @@ package com.kova.identity.infrastructure;
 
 import com.kova.identity.application.AdminProvisioning;
 import com.kova.identity.application.AdminProvisioning.AdminCredentials;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.List;
 import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
@@ -13,8 +17,8 @@ import org.springframework.stereotype.Component;
 /**
  * One-off command line tasks, run with the {@code cli} profile (no web server starts):
  * <pre>
- * ./mvnw spring-boot:run -Dspring-boot.run.profiles=cli,local \
- *     -Dspring-boot.run.arguments="create-admin --email=you@example.com"
+ * ./mvnw -q -Pcreate-admin                      (asks for the email)
+ * ./mvnw -q -Pcreate-admin -Demail=you@kova.ng  (the Maven profile in pom.xml)
  * </pre>
  * Prints the generated password and the authenticator secret once. They are not stored in plain text
  * anywhere, so copy them before closing the terminal.
@@ -39,12 +43,20 @@ class AdminCli implements ApplicationRunner {
 
     int execute(ApplicationArguments args) {
         List<String> commands = args.getNonOptionArgs();
-        if (commands.size() != 1 || !commands.getFirst().equals("create-admin") || !args.containsOption("email")) {
-            System.err.println("Usage: create-admin --email=<email>");
+        if (commands.size() != 1 || !commands.getFirst().equals("create-admin")) {
+            System.err.println("Usage: create-admin [--email=<email>]   (asks for the email when it's left out)");
+            return 2;
+        }
+        String email = args.containsOption("email") ? args.getOptionValues("email").getFirst().strip() : "";
+        if (email.isEmpty()) {
+            email = ask("Admin email: ");
+        }
+        if (email.isEmpty()) {
+            System.err.println("No email given; nothing created.");
             return 2;
         }
         try {
-            AdminCredentials admin = provisioning.createAdmin(args.getOptionValues("email").getFirst());
+            AdminCredentials admin = provisioning.createAdmin(email);
             System.out.println("""
 
                     Admin created. Shown once; copy these now.
@@ -58,6 +70,18 @@ class AdminCli implements ApplicationRunner {
         } catch (RuntimeException e) {
             System.err.println("Could not create admin: " + e.getMessage());
             return 1;
+        }
+    }
+
+    /** Reads one line from the terminal; empty when there is no input (e.g. run from a script). */
+    private static String ask(String question) {
+        System.out.print(question);
+        System.out.flush();
+        try {
+            String line = new BufferedReader(new InputStreamReader(System.in, StandardCharsets.UTF_8)).readLine();
+            return line == null ? "" : line.strip();
+        } catch (IOException e) {
+            return "";
         }
     }
 }

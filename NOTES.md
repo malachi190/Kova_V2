@@ -52,6 +52,7 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Spring picks beans by their real class](#spring-picks-beans-by-their-real-class)
 - [Search with Postgres: full text + trigrams](#search-with-postgres-full-text--trigrams)
 - [Password reset without leaking accounts](#password-reset-without-leaking-accounts)
+- [Retries and side effects: once per recipient](#retries-and-side-effects-once-per-recipient)
 
 ---
 
@@ -310,4 +311,10 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** `/auth/password/forgot` always answers the same 202, and only actually emails eligible accounts (sellers; not buyers, who have no password, and not admins, whose 2FA an email must not bypass). The code is the same hashed, single-use, 5-guess, 10-minute OTP as sign-in, but its own purpose, so a sign-in code can't reset a password. On reset every refresh token is revoked (all other devices signed out), the lockout is cleared, and a "Your Kova password was changed" email goes out through the outbox, so the real owner finds out even if someone else did it.
 - **Keywords to research:** `account enumeration`, `OWASP Forgot Password Cheat Sheet`, `session invalidation after password change`, `security notification emails`, `rate limiting`, `timing side channel`
 - **Interview angle:** "Same response whether or not the account exists, single-use expiring code, revoke all sessions after the change. One gap I know of: sending the email takes time, so response timing can still hint; moving the send off the request fixes that."
+
+### Retries and side effects: once per recipient
+- **What it is:** a retry repeats *everything* the handler did. Database writes roll back, so repeating them is safe; an email that already went out can't be taken back. So each outside action needs its own "already done?" record, saved separately from the work that might roll back.
+- **How Kova uses it:** one `order.paid` event emails the buyer and the seller. A seller address Resend refused (`550`) made the event retry, and the buyer got the same email 4 times. Now `SentEmails` writes a row per recipient in its own transaction (`REQUIRES_NEW`) after each send and checks it first, so a retry only re-sends what failed. Permanent refusals (SMTP 5xx) are not retried at all; temporary ones (4xx, timeouts) are.
+- **Keywords to research:** `idempotency key`, `at-least-once delivery`, `exactly-once is a myth`, `REQUIRES_NEW propagation`, `SMTP reply codes 4xx vs 5xx`, `poison message`
+- **Interview angle:** "Messaging gives at-least-once delivery, so every side effect must be idempotent, and the dedupe record has to be as fine-grained as the side effect: per recipient, not per event."
 

@@ -5,6 +5,7 @@ import com.kova.identity.application.AdminProvisioning;
 import com.kova.identity.domain.Totp;
 import com.kova.payments.infrastructure.SimulatedPaymentGateway;
 import com.kova.support.Api;
+import com.kova.support.FlakyEmailConfig;
 import com.kova.support.MailpitClient;
 import java.time.Duration;
 import org.springframework.web.client.RestClient;
@@ -30,7 +31,7 @@ import org.springframework.test.context.ActiveProfiles;
  * as long as they don't add their own configuration.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT)
-@Import({TestcontainersConfiguration.class, ProbeConsumerConfig.class})
+@Import({TestcontainersConfiguration.class, ProbeConsumerConfig.class, FlakyEmailConfig.class})
 @ActiveProfiles({"api", "worker", "test"})
 public abstract class IntegrationTest {
 

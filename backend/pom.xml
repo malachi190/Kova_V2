@@ -299,4 +299,38 @@
             </plugin>
         </plugins>
     </build>
+
+    <profiles>
+        <!--
+            Create an admin account (prints a password and an authenticator key once):
+              ./mvnw -q -Pcreate-admin                      asks for the email
+              ./mvnw -q -Pcreate-admin -Demail=you@kova.ng  no question
+            Runs the app with the cli + local profiles: no web server, exits when done.
+        -->
+        <profile>
+            <id>create-admin</id>
+            <properties>
+                <email/>
+            </properties>
+            <build>
+                <defaultGoal>spring-boot:run</defaultGoal>
+                <plugins>
+                    <plugin>
+                        <groupId>org.springframework.boot</groupId>
+                        <artifactId>spring-boot-maven-plugin</artifactId>
+                        <configuration>
+                            <profiles>
+                                <profile>local</profile>
+                                <profile>cli</profile>
+                            </profiles>
+                            <arguments>
+                                <argument>create-admin</argument>
+                                <argument>--email=${email}</argument>
+                            </arguments>
+                        </configuration>
+                    </plugin>
+                </plugins>
+            </build>
+        </profile>
+    </profiles>
 </project>

@@ -6,3 +6,9 @@ spring:
     listener:
       simple:
         auto-startup: false
+# Quiet: the command's own output (e.g. a one-time password) must not drown in startup logs.
+# The cli profile goes last on the command line, so this wins over the local profile's levels.
+logging:
+  level:
+    root: WARN
+    com.kova: WARN

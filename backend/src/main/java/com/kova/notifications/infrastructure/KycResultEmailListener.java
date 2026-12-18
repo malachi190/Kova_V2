@@ -1,5 +1,6 @@
 package com.kova.notifications.infrastructure;
 
+import com.kova.notifications.application.EmailRejectedException;
 import com.kova.notifications.application.EmailSender;
 import com.kova.notifications.application.EmailTemplates;
 import com.kova.shared.messaging.ConsumerQueues;
@@ -26,6 +27,8 @@ import tools.jackson.databind.JsonNode;
 @Configuration(proxyBeanMethods = false)
 @Profile("worker")
 class KycResultEmailListener {
+
+    private static final org.slf4j.Logger log = org.slf4j.LoggerFactory.getLogger(KycResultEmailListener.class);
 
     static final String CONSUMER = "notifications.vendor-kyc";
 
@@ -59,6 +62,10 @@ class KycResultEmailListener {
         vars.put("onboardingUrl", templates.siteUrl() + "/vendor/onboarding");
         String subject = verified ? "You're verified: start selling on Kova" : "We couldn't verify your identity yet";
         String template = verified ? "kyc-verified" : "kyc-rejected";
-        email.send(p.get("email").asString(), subject, templates.render(template, vars));
+        try {
+            email.send(p.get("email").asString(), subject, templates.render(template, vars));
+        } catch (EmailRejectedException e) {
+            log.warn("KYC result email refused by the mail server; not retrying: {}", e.getMessage());
+        }
     }
 }

@@ -47,9 +47,11 @@ class ActivityListeners {
     private final InAppNotifications inApp;
     private final EmailSender email;
     private final EmailTemplates templates;
+    private final SentEmails sent;
 
     ActivityListeners(ConsumerSupport consumers, ActivityMessages messages, InAppNotifications inApp, EmailSender email,
-                      EmailTemplates templates) {
+                      EmailTemplates templates, SentEmails sent) {
+        this.sent = sent;
         this.consumers = consumers;
         this.messages = messages;
         this.inApp = inApp;
@@ -79,13 +81,26 @@ class ActivityListeners {
     @RabbitListener(queues = "kova." + EMAIL)
     void onEmail(Message message, Channel channel) throws IOException {
         consumers.handle(EMAIL, message, channel, envelope -> {
+            // Try every recipient; a temporary failure for one retries the event, and SentEmails makes
+            // sure the others aren't emailed twice when it does.
+            RuntimeException retry = null;
             for (ActivityMessages.Message m : messages.of(envelope)) {
-                if (m.email()) {
-                    String to = messages.email(m.userId());
-                    if (to != null) {
-                        email.send(to, m.title(), render(m));
+                String to = m.email() ? messages.email(m.userId()) : null;
+                if (to == null) {
+                    continue;
+                }
+                try {
+                    sent.sendOnce(envelope.eventId(), m.kind() + "/" + m.userId(), () -> email.send(to, m.title(), render(m)));
+                } catch (RuntimeException e) {
+                    if (retry == null) {
+                        retry = e;
+                    } else {
+                        retry.addSuppressed(e);
                     }
                 }
+            }
+            if (retry != null) {
+                throw retry;
             }
         });
     }
