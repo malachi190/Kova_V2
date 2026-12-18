@@ -6,6 +6,8 @@ public enum OtpPurpose {
     VENDOR_SIGNUP("verify your email for Kova"),
     /** Buyer signs in without a password. Subject: email. */
     BUYER_LOGIN("sign in to Kova"),
+    /** Someone who forgot their password proves the email is theirs. Subject: email. */
+    PASSWORD_RESET("reset your Kova password"),
     /** Seller confirms a withdrawal to their bank. Subject: user id. */
     WITHDRAWAL("confirm your withdrawal");
 

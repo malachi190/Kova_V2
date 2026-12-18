@@ -51,6 +51,7 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Server-rendered first page, client after](#server-rendered-first-page-client-after)
 - [Spring picks beans by their real class](#spring-picks-beans-by-their-real-class)
 - [Search with Postgres: full text + trigrams](#search-with-postgres-full-text--trigrams)
+- [Password reset without leaking accounts](#password-reset-without-leaking-accounts)
 
 ---
 
@@ -303,4 +304,10 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** `listings.search_vector` is a generated `tsvector` (title words weigh more than description words) with a GIN index. `ListingSearch` matches `search_vector @@ websearch_to_tsquery(q)` **or** `q <% title` (trigram word similarity, GIN index with `gin_trgm_ops`), and sorts by `ts_rank + word_similarity`. The typo threshold is lowered to 0.4 with `set_config(..., true)`, which lasts only for that transaction. Filters are added to the WHERE clause only when given, always as bound parameters. No separate search server (Elasticsearch) until Kova outgrows this.
 - **Keywords to research:** `tsvector / tsquery`, `websearch_to_tsquery`, `ts_rank`, `GIN index`, `generated columns`, `pg_trgm`, `word_similarity`, `SQL injection and bound parameters`, `offset vs keyset pagination`
 - **Interview angle:** "Postgres already does good search with ranking and typo tolerance; I'd move to a search engine only when relevance tuning or scale demand it, not on day one."
+
+### Password reset without leaking accounts
+- **What it is:** a forgot-password flow proves you own the email (a short-lived code), then lets you set a new password. Done carelessly it tells strangers which emails have accounts ("no account found") or leaves an attacker signed in after the owner resets.
+- **How Kova uses it:** `/auth/password/forgot` always answers the same 202, and only actually emails eligible accounts (sellers; not buyers, who have no password, and not admins, whose 2FA an email must not bypass). The code is the same hashed, single-use, 5-guess, 10-minute OTP as sign-in, but its own purpose, so a sign-in code can't reset a password. On reset every refresh token is revoked (all other devices signed out) and the lockout is cleared.
+- **Keywords to research:** `account enumeration`, `OWASP Forgot Password Cheat Sheet`, `session invalidation after password change`, `rate limiting`, `timing side channel`
+- **Interview angle:** "Same response whether or not the account exists, single-use expiring code, revoke all sessions after the change. One gap I know of: sending the email takes time, so response timing can still hint; moving the send off the request fixes that."
 

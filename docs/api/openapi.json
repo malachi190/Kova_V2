@@ -1029,6 +1029,28 @@
         "required" : [ "items" ],
         "type" : "object"
       },
+      "PasswordResetRequest" : {
+        "properties" : {
+          "code" : {
+            "minLength" : 1,
+            "pattern" : "\\d{6}",
+            "type" : "string"
+          },
+          "email" : {
+            "format" : "email",
+            "maxLength" : 254,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "newPassword" : {
+            "maxLength" : 128,
+            "minLength" : 10,
+            "type" : "string"
+          }
+        },
+        "required" : [ "code", "email", "newPassword" ],
+        "type" : "object"
+      },
       "PayoutAccountView" : {
         "properties" : {
           "accountName" : {
@@ -2221,6 +2243,64 @@
           }
         },
         "summary" : "End this session (revokes the refresh token's family).",
+        "tags" : [ "Auth" ]
+      }
+    },
+    "/api/v1/auth/password/forgot" : {
+      "post" : {
+        "operationId" : "forgotPassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/EmailRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CodeSentResponse"
+                }
+              }
+            },
+            "description" : "Accepted"
+          }
+        },
+        "summary" : "Forgot password, step 1: email a reset code (seller accounts). Same answer for every email.",
+        "tags" : [ "Auth" ]
+      }
+    },
+    "/api/v1/auth/password/reset" : {
+      "post" : {
+        "operationId" : "resetPassword",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PasswordResetRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/TokenResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "Forgot password, step 2: code + new password. Signs out other devices and signs this one in.",
         "tags" : [ "Auth" ]
       }
     },

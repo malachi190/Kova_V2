@@ -11,6 +11,7 @@ const ENDPOINTS = new Map<string, string>([
   ["vendor-signup-verify", "/auth/vendor/signup/verify"],
   ["buyer-verify", "/auth/buyer/verify"],
   ["admin-login", "/auth/admin/login"],
+  ["password-reset", "/auth/password/reset"],
   ["become-seller", "/me/become-seller"],
 ]);
 

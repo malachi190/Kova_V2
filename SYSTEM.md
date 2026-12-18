@@ -339,6 +339,7 @@ roles: BUYER, VENDOR, ADMIN  (a user can hold several)
 | OTP | ADR 0005. `OtpService`: HMAC in Redis, Lua check-and-count, sent synchronously via `notifications.api.Notifier` |
 | Passwords | `Argon2PasswordEncoder.defaultsForSpringSecurity_v5_8()`. Unknown users are checked against a dummy hash so timing reveals nothing |
 | Lockout | `User.recordFailedLogin`: 5 failures → `locked_until = now + 15 min` (`ACCOUNT_LOCKED`, 423). Failures commit even though the request fails (`noRollbackFor = AuthException`) |
+| Forgot password | Owner request 2026-12-18. `POST /auth/password/forgot` (rate limit `otp-send`) emails a `PASSWORD_RESET` code only to an active, non-admin account with a password, and gives every email the same 202 answer. `POST /auth/password/reset` (`otp-verify`) takes code + new password (≥10): sets it, lifts any lock, confirms the email, revokes **all** refresh tokens and audits `auth.password-reset`, then signs this device in. Admins reset by CLI (a new admin). Web: `/vendor/forgot-password`, linked from seller sign-in |
 | Admin | `AdminCli` (profile `cli`): `create-admin --email=…` prints a generated password and TOTP secret once. TOTP (RFC 6238, `Totp`) accepts ±1 step and never the same step twice (`users.totp_last_step`). Secret stored AES-GCM encrypted |
 | Encryption | `FieldEncryptor`: AES-256-GCM, random IV, context bound as AAD (`vendor.bvn`, `identity.totp`) |
 | Hashing | `SecretHasher`: HMAC-SHA256 with `kova.security.hashing-key` for OTPs and refresh tokens |

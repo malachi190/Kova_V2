@@ -121,6 +121,43 @@ public class AuthService {
         return tokens.startSession(user);
     }
 
+    // ---- Forgot password ------------------------------------------------------------------------
+
+    /**
+     * Emails a reset code, but only to an active, non-admin account with a password. The caller
+     * always gets the same answer, so this cannot be used to find out who has an account. Admins
+     * are left out: an email alone must not undo their authenticator-protected sign-in (CLI instead).
+     */
+    public void sendPasswordResetCode(String rawEmail) {
+        String email = email(rawEmail);
+        users.findByEmail(email)
+                .filter(u -> u.hasPassword() && u.isActive() && !u.has(Role.ADMIN))
+                .ifPresent(u -> otp.sendByEmail(OtpPurpose.PASSWORD_RESET, email, email));
+    }
+
+    /**
+     * Checks the code, sets the new password, signs out every other device and signs this one in.
+     * Proving the code also proves the email, so an unconfirmed sign-up becomes confirmed.
+     */
+    @Transactional
+    public TokenPair resetPassword(String rawEmail, String code, String newPassword) {
+        String email = email(rawEmail);
+        otp.verify(OtpPurpose.PASSWORD_RESET, email, code);
+        User user = users.findByEmail(email)
+                .filter(u -> u.hasPassword() && !u.has(Role.ADMIN))
+                .orElseThrow(AuthException::invalidCode);
+        if (!user.isActive()) {
+            throw accountDisabled();
+        }
+        Instant now = clock.instant();
+        user.resetPassword(passwords.encode(newPassword), now);
+        user.verifyEmail(now);
+        tokens.revokeAll(user.id(), "PASSWORD_RESET");
+        audit.record("auth.password-reset", user.id(), "user", user.id(), null, null);
+        user.recordSuccessfulLogin(now);
+        return tokens.startSession(user);
+    }
+
     // ---- Buyer ----------------------------------------------------------------------------------
 
     /** Always "sent", whether or not the account exists, so this cannot be used to probe for emails. */
