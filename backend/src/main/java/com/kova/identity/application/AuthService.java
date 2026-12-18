@@ -1,5 +1,6 @@
 package com.kova.identity.application;
 
+import com.kova.identity.api.IdentityEvents;
 import com.kova.identity.domain.BuyerProfile;
 import com.kova.identity.domain.OtpPurpose;
 import com.kova.identity.domain.Role;
@@ -12,6 +13,7 @@ import com.kova.shared.contact.EmailAddress;
 import com.kova.shared.contact.PhoneNumber;
 import com.kova.shared.crypto.FieldEncryptor;
 import com.kova.shared.error.KovaException;
+import com.kova.shared.outbox.Outbox;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -42,6 +44,7 @@ public class AuthService {
     private final PasswordEncoder passwords;
     private final FieldEncryptor encryptor;
     private final AuditTrail audit;
+    private final Outbox outbox;
     private final IdentityProperties properties;
     private final Clock clock;
     /** Checked when the user does not exist, so "no such user" takes as long as "wrong password". */
@@ -49,7 +52,7 @@ public class AuthService {
 
     public AuthService(UserRepository users, BuyerProfileRepository buyerProfiles, OtpService otp,
                        TokenService tokens, PasswordEncoder passwords, FieldEncryptor encryptor, AuditTrail audit,
-                       IdentityProperties properties, Clock clock) {
+                       Outbox outbox, IdentityProperties properties, Clock clock) {
         this.users = users;
         this.buyerProfiles = buyerProfiles;
         this.otp = otp;
@@ -57,6 +60,7 @@ public class AuthService {
         this.passwords = passwords;
         this.encryptor = encryptor;
         this.audit = audit;
+        this.outbox = outbox;
         this.properties = properties;
         this.clock = clock;
         this.dummyHash = passwords.encode("timing-equalizer");
@@ -154,6 +158,8 @@ public class AuthService {
         user.verifyEmail(now);
         tokens.revokeAll(user.id(), "PASSWORD_RESET");
         audit.record("auth.password-reset", user.id(), "user", user.id(), null, null);
+        // Same transaction as the new password, so the "was this you?" email can't be lost.
+        outbox.publish(IdentityEvents.PASSWORD_CHANGED, Map.of("userId", user.id(), "changedAt", now));
         user.recordSuccessfulLogin(now);
         return tokens.startSession(user);
     }

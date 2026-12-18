@@ -1,6 +1,7 @@
 package com.kova.notifications.application;
 
 import com.kova.disputes.api.DisputeEvents;
+import com.kova.identity.api.IdentityEvents;
 import com.kova.identity.api.UserDirectory;
 import com.kova.orders.api.OrderEvents;
 import com.kova.orders.api.Orders;
@@ -54,6 +55,9 @@ public class ActivityMessages {
         String type = event.type();
         if (type.startsWith("wallet.")) {
             return wallet(type, p);
+        }
+        if (type.equals(IdentityEvents.PASSWORD_CHANGED)) {
+            return List.of(passwordChanged(p));
         }
         UUID orderId = UUID.fromString(p.get("orderId").asString());
         OrderSummary o = orders.find(orderId).orElse(null);
@@ -203,6 +207,19 @@ public class ActivityMessages {
             default -> null;
         };
         return m == null ? List.of() : List.of(m);
+    }
+
+    /** A security notice: always emailed, so the owner hears about it even if someone else did it. */
+    private Message passwordChanged(JsonNode p) {
+        UUID userId = UUID.fromString(p.get("userId").asString());
+        String when = WHEN.format(Instant.parse(p.get("changedAt").asString()));
+        Map<String, String> rows = new LinkedHashMap<>();
+        rows.put("When", when + " (Lagos time)");
+        rows.put("How", "Forgot password, with a code sent to this email");
+        return new Message(userId, IdentityEvents.PASSWORD_CHANGED, "Your Kova password was changed",
+                "Your password was just reset, and you were signed out everywhere else. If this was you, there's nothing "
+                        + "to do. If it wasn't, reset your password right away: that signs out whoever did it.",
+                "/vendor/forgot-password", true, "Security", rows, "Reset your password", null, null);
     }
 
     public String email(UUID userId) {

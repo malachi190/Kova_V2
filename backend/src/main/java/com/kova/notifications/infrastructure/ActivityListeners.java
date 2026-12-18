@@ -1,6 +1,7 @@
 package com.kova.notifications.infrastructure;
 
 import com.kova.disputes.api.DisputeEvents;
+import com.kova.identity.api.IdentityEvents;
 import com.kova.notifications.application.ActivityMessages;
 import com.kova.notifications.application.EmailSender;
 import com.kova.notifications.application.EmailTemplates;
@@ -38,7 +39,8 @@ class ActivityListeners {
             OrderEvents.REFUND_FAILED, OrderEvents.SHIP_REMINDER, OrderEvents.CONFIRM_REMINDER,
             WalletEvents.WITHDRAWAL_SUCCEEDED, WalletEvents.WITHDRAWAL_FAILED, WalletEvents.WITHDRAWAL_REJECTED,
             WalletEvents.WITHDRAWAL_REVERSED, WalletEvents.WITHDRAWAL_AWAITING_APPROVAL,
-            DisputeEvents.OPENED, DisputeEvents.RESPONDED, DisputeEvents.ESCALATED, DisputeEvents.RESOLVED};
+            DisputeEvents.OPENED, DisputeEvents.RESPONDED, DisputeEvents.ESCALATED, DisputeEvents.RESOLVED,
+            IdentityEvents.PASSWORD_CHANGED};
 
     private final ConsumerSupport consumers;
     private final ActivityMessages messages;

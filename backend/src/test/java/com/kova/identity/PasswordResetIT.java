@@ -1,10 +1,12 @@
 package com.kova.identity;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.awaitility.Awaitility.await;
 
 import com.kova.IntegrationTest;
 import com.kova.identity.application.AdminProvisioning;
 import com.kova.support.Api.Response;
+import java.time.Duration;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -53,6 +55,13 @@ class PasswordResetIT extends IntegrationTest {
         assertThat(login(email, OLD).code()).isEqualTo("INVALID_CREDENTIALS");
         assertThat(login(email, NEW).status()).isEqualTo(200);
         assertThat(api.post("/api/v1/auth/refresh", Map.of("refreshToken", oldSession)).status()).isEqualTo(401);
+        // A "was this you?" email, and the same notice in the bell.
+        await().atMost(Duration.ofSeconds(10)).until(() -> mailpit.count(email) >= 3);
+        String html = mailpit.latestHtml(email, "Your Kova password was changed");
+        assertThat(html).contains("signed out everywhere else", "Reset your password", "/vendor/forgot-password")
+                .doesNotContain(" th:");
+        String token = done.text("accessToken");
+        await().atMost(Duration.ofSeconds(10)).until(() -> api.get("/api/v1/notifications", token).body().get("unread").asLong() >= 1);
     }
 
     @Test
