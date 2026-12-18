@@ -13,6 +13,7 @@ const tabs: { label: string; status: OrderStatus[] }[] = [
   { label: "Needs attention", status: ["SHIP_OVERDUE", "DISPUTED", "REFUNDING"] },
   { label: "To ship", status: ["PAID"] },
   { label: "Shipped", status: ["SHIPPED"] },
+  { label: "Delivered", status: ["DELIVERED"] },
   { label: "Awaiting payment", status: ["PENDING_PAYMENT"] },
   { label: "Completed", status: ["COMPLETED"] },
   { label: "Closed", status: ["EXPIRED", "CANCELLED", "REFUNDED"] },

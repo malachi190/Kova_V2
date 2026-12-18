@@ -20,6 +20,12 @@ public final class OrderEvents {
     public static final String REFUND_FAILED = "order.refund-failed";
     public static final String SHIP_REMINDER = "order.ship-reminder";
     public static final String CONFIRM_REMINDER = "order.confirm-reminder";
+    /** Proof of delivery (code or the buyer's tap): the 24h check window starts. */
+    public static final String DELIVERED = "order.delivered";
+    /** A few hours left in the check window: accept or report a problem. */
+    public static final String CHECK_REMINDER = "order.check-reminder";
+    /** Five wrong delivery codes: code entry locked until an admin unlocks it. */
+    public static final String DELIVERY_CODE_LOCKED = "order.delivery-code-locked";
 
     private OrderEvents() {
     }

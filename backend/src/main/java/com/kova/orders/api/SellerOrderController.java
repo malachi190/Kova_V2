@@ -10,6 +10,8 @@ import com.kova.orders.infrastructure.OrderRepository;
 import com.kova.shared.error.KovaException;
 import com.kova.shared.security.CurrentUser;
 import com.kova.vendor.api.VendorDirectory;
+import com.kova.orders.api.OrderDtos.DeliveryCodeRequest;
+import com.kova.orders.application.DeliveryService;
 import com.kova.orders.application.OrderLists;
 import com.kova.orders.api.OrderDtos.OrderPage;
 import io.swagger.v3.oas.annotations.Operation;
@@ -44,9 +46,11 @@ class SellerOrderController {
     private final OrderViews views;
     private final Clock clock;
     private final OrderLists lists;
+    private final DeliveryService delivery;
 
     SellerOrderController(OrderService orders, OrderRepository repository, VendorDirectory vendors, OrderViews views,
-                          Clock clock, OrderLists lists) {
+                          Clock clock, OrderLists lists, DeliveryService delivery) {
+        this.delivery = delivery;
         this.lists = lists;
         this.orders = orders;
         this.repository = repository;
@@ -63,7 +67,7 @@ class SellerOrderController {
                    @RequestParam(required = false) @Nullable String cursor,
                    @RequestParam(defaultValue = "50") int limit) {
         OrderLists.Page page = lists.seller(vendorId(), status == null ? List.of() : status, q, cursor, limit);
-        return new OrderPage(views.many(page.items(), true), page.nextCursor());
+        return new OrderPage(views.many(page.items(), OrderViews.Viewer.SELLER), page.nextCursor());
     }
 
     @GetMapping("/summary")
@@ -75,21 +79,39 @@ class SellerOrderController {
             counts.put((String) row[0], ((Number) row[1]).longValue());
         }
         return new SellerOrderSummary(counts.getOrDefault("PAID", 0L), counts.getOrDefault("SHIP_OVERDUE", 0L),
-                counts.getOrDefault("SHIPPED", 0L), counts.getOrDefault("DISPUTED", 0L),
+                counts.getOrDefault("SHIPPED", 0L) + counts.getOrDefault("DELIVERED", 0L), counts.getOrDefault("DISPUTED", 0L),
                 counts.getOrDefault("COMPLETED", 0L), counts.getOrDefault("PENDING_PAYMENT", 0L),
                 repository.completedSalesSince(vendor, clock.instant().minus(Duration.ofDays(30))));
     }
 
     @PostMapping("/{id}/ship")
-    @Operation(summary = "Mark as shipped. Starts the buyer's confirmation window.")
+    @Operation(summary = "Mark as shipped: how it travels and the expected delivery date. The response carries the rider link "
+            + "(shipping.riderLinkPath), shown once: send it to your rider so they can enter the buyer's code on handover.")
     OrderView ship(@PathVariable UUID id, @Valid @RequestBody(required = false) ShipRequest request) {
-        return views.one(orders.ship(id, CurrentUser.id(), request == null ? null : request.trackingNote()), true);
+        ShipRequest r = request == null ? new ShipRequest(null, null, null, null, null) : request;
+        DeliveryService.Shipped s = delivery.ship(id, CurrentUser.id(),
+                new DeliveryService.ShipDetails(r.method(), r.carrier(), r.trackingNumber(), r.trackingNote(), r.expectedBy()));
+        return views.one(s.order(), OrderViews.Viewer.SELLER, s.riderToken());
+    }
+
+    @PostMapping("/{id}/rider-link")
+    @Operation(summary = "A new rider link (the old one stops working). While the order is on its way.")
+    OrderView riderLink(@PathVariable UUID id) {
+        DeliveryService.Shipped s = delivery.newRiderLink(id, CurrentUser.id());
+        return views.one(s.order(), OrderViews.Viewer.SELLER, s.riderToken());
+    }
+
+    @PostMapping("/{id}/delivery-code")
+    @Operation(summary = "You handed it over yourself: enter the buyer's code to mark it delivered. "
+            + "WRONG_CODE (tries left in the message); 5 wrong codes → CODE_LOCKED.")
+    OrderView deliveryCode(@PathVariable UUID id, @Valid @RequestBody DeliveryCodeRequest request) {
+        return views.one(delivery.confirmBySeller(id, CurrentUser.id(), request.code()), OrderViews.Viewer.SELLER);
     }
 
     @PostMapping("/{id}/cancel")
     @Operation(summary = "Can't fulfil it: the buyer gets the price back.")
     OrderView cancel(@PathVariable UUID id, @Valid @RequestBody RequiredReasonRequest request) {
-        return views.one(orders.cancelBySeller(id, CurrentUser.id(), request.reason()), true);
+        return views.one(orders.cancelBySeller(id, CurrentUser.id(), request.reason()), OrderViews.Viewer.SELLER);
     }
 
     private UUID vendorId() {

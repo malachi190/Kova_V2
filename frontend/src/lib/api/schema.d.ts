@@ -199,7 +199,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_5"];
+        get: operations["get_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -236,6 +236,23 @@ export interface paths {
         put?: never;
         /** Ask Paystack again for a refund that failed. */
         post: operations["retryRefund"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/orders/{id}/unlock-delivery-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** After 5 wrong delivery codes: allow code entry again (check with the buyer first). Audit-logged. */
+        post: operations["unlockDeliveryCode"];
         delete?: never;
         options?: never;
         head?: never;
@@ -490,6 +507,40 @@ export interface paths {
         put?: never;
         /** Confirm the email code; signs the vendor in. */
         post: operations["vendorSignupVerify"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deliveries/{token}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The order this rider link is for. LINK_NOT_FOUND once delivered or replaced. */
+        get: operations["get_5"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/deliveries/{token}/confirm": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Enter the buyer's 6-digit code: marks the order delivered. WRONG_CODE / CODE_LOCKED. */
+        post: operations["confirm_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -818,6 +869,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{id}/received": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** "I've received it" (for couriers and waybills): marks it delivered and starts the 24h check window. */
+        post: operations["received"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{id}/verify-payment": {
         parameters: {
             query?: never;
@@ -1125,6 +1193,40 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/vendor/orders/{id}/delivery-code": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** You handed it over yourself: enter the buyer's code to mark it delivered. WRONG_CODE (tries left in the message); 5 wrong codes → CODE_LOCKED. */
+        post: operations["deliveryCode"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/orders/{id}/rider-link": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** A new rider link (the old one stops working). While the order is on its way. */
+        post: operations["riderLink"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vendor/orders/{id}/ship": {
         parameters: {
             query?: never;
@@ -1134,7 +1236,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Mark as shipped. Starts the buyer's confirmation window. */
+        /** Mark as shipped: how it travels and the expected delivery date. The response carries the rider link (shipping.riderLinkPath), shown once: send it to your rider so they can enter the buyer's code on handover. */
         post: operations["ship"];
         delete?: never;
         options?: never;
@@ -1374,6 +1476,32 @@ export interface components {
             middleName?: string;
             storeName: string;
         };
+        DeliveryCodeRequest: {
+            /** @description The buyer's 6-digit code */
+            code: string;
+        };
+        DeliveryInfo: {
+            carrier?: string;
+            /** @description Buyer only, until delivered */
+            code?: string;
+            /**
+             * Format: int32
+             * @description Wrong codes so far (seller and admin)
+             */
+            codeAttempts: number;
+            codeLocked: boolean;
+            /** Format: date-time */
+            deliveredAt?: string;
+            /** @enum {string} */
+            deliveredVia?: "RIDER_LINK" | "SELLER" | "BUYER";
+            /** Format: date-time */
+            expectedBy?: string;
+            /** @enum {string} */
+            method?: "OWN_RIDER" | "COURIER" | "WAYBILL";
+            /** @description Seller only, right after shipping or asking for a new one: the rider link's path (/deliver/<token>). Shown once */
+            riderLinkPath?: string;
+            trackingNumber?: string;
+        };
         DeliveryView: {
             address: string;
             city: string;
@@ -1443,10 +1571,10 @@ export interface components {
             /** Format: date-time */
             at: string;
             /** @enum {string} */
-            from?: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            from?: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
             reason?: string;
             /** @enum {string} */
-            to: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            to: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
         };
         EvidenceUploadRequest: {
             contentType: string;
@@ -1643,8 +1771,9 @@ export interface components {
             shipBy?: string;
             /** Format: date-time */
             shippedAt?: string;
+            shipping: components["schemas"]["DeliveryInfo"];
             /** @enum {string} */
-            status: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            status: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
             storeName: string;
             title: string;
             /** Format: int64 */
@@ -1758,6 +1887,19 @@ export interface components {
             note: string;
             photoKeys?: string[];
         };
+        RiderView: {
+            buyerFirstName: string;
+            city: string;
+            codeLocked: boolean;
+            /** Format: int32 */
+            quantity: number;
+            ref: string;
+            state: string;
+            /** @enum {string} */
+            status: "PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED";
+            storeName: string;
+            title: string;
+        };
         Run: {
             /** Format: int64 */
             chargedKobo: number;
@@ -1820,8 +1962,19 @@ export interface components {
             toShip: number;
         };
         ShipRequest: {
-            /** @description Courier and tracking number, optional */
+            /** @description Courier or transport company. Required for COURIER */
+            carrier?: string;
+            /**
+             * Format: date
+             * @description Expected delivery date (Lagos), today to 7 days ahead
+             */
+            expectedBy?: string;
+            /** @enum {string} */
+            method?: "OWN_RIDER" | "COURIER" | "WAYBILL";
+            /** @description Anything else for the buyer */
             trackingNote?: string;
+            /** @description Tracking or waybill number. Required for WAYBILL */
+            trackingNumber?: string;
         };
         Statement: {
             items: components["schemas"]["MovementView"][];
@@ -2174,7 +2327,7 @@ export interface operations {
     list_3: {
         parameters: {
             query?: {
-                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
+                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
                 q?: string | null;
                 cursor?: string | null;
                 limit?: number;
@@ -2216,7 +2369,7 @@ export interface operations {
             };
         };
     };
-    get_5: {
+    get_6: {
         parameters: {
             query?: never;
             header?: never;
@@ -2265,6 +2418,28 @@ export interface operations {
         };
     };
     retryRefund: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminOrderView"];
+                };
+            };
+        };
+    };
+    unlockDeliveryCode: {
         parameters: {
             query?: never;
             header?: never;
@@ -2632,6 +2807,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["TokenResponse"];
+                };
+            };
+        };
+    };
+    get_5: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiderView"];
+                };
+            };
+        };
+    };
+    confirm_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                token: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["RiderView"];
                 };
             };
         };
@@ -3109,6 +3332,28 @@ export interface operations {
             };
         };
     };
+    received: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
     verifyPayment: {
         parameters: {
             query?: never;
@@ -3524,7 +3769,7 @@ export interface operations {
     list: {
         parameters: {
             query?: {
-                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
+                status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
                 q?: string | null;
                 cursor?: string | null;
                 limit?: number;
@@ -3580,6 +3825,54 @@ export interface operations {
                 "application/json": components["schemas"]["RequiredReasonRequest"];
             };
         };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    deliveryCode: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["DeliveryCodeRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderView"];
+                };
+            };
+        };
+    };
+    riderLink: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
         responses: {
             /** @description OK */
             200: {

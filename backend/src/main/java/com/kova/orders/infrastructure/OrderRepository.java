@@ -24,6 +24,8 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     @Query(value = "SELECT * FROM orders WHERE id = :id FOR UPDATE SKIP LOCKED", nativeQuery = true)
     Optional<Order> lockIfFree(UUID id);
 
+    Optional<Order> findByRiderTokenHash(String riderTokenHash);
+
     List<Order> findByBuyerIdOrderByCreatedAtDesc(UUID buyerId, Limit limit);
 
     List<Order> findByPaymentFlagIsNotNullAndStatusOrderByUpdatedAtDesc(OrderStatus status, Limit limit);
@@ -33,7 +35,8 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
             SELECT coalesce(sum(o.price), 0) FROM Order o
             WHERE o.vendorId = :vendorId
               AND (o.status IN (com.kova.orders.domain.OrderStatus.PAID, com.kova.orders.domain.OrderStatus.SHIP_OVERDUE,
-                                com.kova.orders.domain.OrderStatus.SHIPPED, com.kova.orders.domain.OrderStatus.DISPUTED)
+                                com.kova.orders.domain.OrderStatus.SHIPPED, com.kova.orders.domain.OrderStatus.DELIVERED,
+                                com.kova.orders.domain.OrderStatus.DISPUTED)
                    OR (o.status = com.kova.orders.domain.OrderStatus.PENDING_PAYMENT AND o.expiresAt > :now))
             """)
     long openExposure(UUID vendorId, Instant now);
@@ -49,24 +52,31 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     @Query(value = "SELECT id FROM orders WHERE status = 'SHIP_OVERDUE' AND grace_until <= :now ORDER BY grace_until LIMIT :n", nativeQuery = true)
     List<UUID> dueGraceExpired(Instant now, int n);
 
-    @Query(value = "SELECT id FROM orders WHERE status = 'SHIPPED' AND auto_release_at <= :now ORDER BY auto_release_at LIMIT :n", nativeQuery = true)
+    @Query(value = "SELECT id FROM orders WHERE status IN ('SHIPPED', 'DELIVERED') AND auto_release_at <= :now ORDER BY auto_release_at LIMIT :n", nativeQuery = true)
     List<UUID> dueAutoRelease(Instant now, int n);
 
     @Query(value = "SELECT id FROM orders WHERE status = 'PAID' AND ship_reminder_at IS NULL AND ship_by <= :soon AND ship_by > :now LIMIT :n", nativeQuery = true)
     List<UUID> dueShipReminder(Instant now, Instant soon, int n);
 
-    @Query(value = "SELECT id FROM orders WHERE status = 'SHIPPED' AND confirm_reminder_at IS NULL AND auto_release_at <= :soon AND auto_release_at > :now LIMIT :n", nativeQuery = true)
-    List<UUID> dueConfirmReminder(Instant now, Instant soon, int n);
+    /** On its way: "got it?" on the expected date (older orders without one: a day before release). */
+    @Query(value = "SELECT id FROM orders WHERE status = 'SHIPPED' AND confirm_reminder_at IS NULL"
+            + " AND coalesce(expected_by, auto_release_at - interval '24 hours') <= :now AND auto_release_at > :now LIMIT :n", nativeQuery = true)
+    List<UUID> dueConfirmReminder(Instant now, int n);
+
+    /** Delivered: "accept or report a problem" a few hours before the check window ends. */
+    @Query(value = "SELECT id FROM orders WHERE status = 'DELIVERED' AND check_reminder_at IS NULL"
+            + " AND auto_release_at <= :soon AND auto_release_at > :now LIMIT :n", nativeQuery = true)
+    List<UUID> dueCheckReminder(Instant now, Instant soon, int n);
 
     /** Refunds asked for and not settled for a while: ask Paystack (stuck-refund job). */
     @Query(value = "SELECT id FROM orders WHERE refund_status = 'PENDING' AND refund_requested_at <= :before ORDER BY refund_requested_at LIMIT :n", nativeQuery = true)
     List<UUID> refundsToCheck(Instant before, int n);
 
     /** Σ prices of orders whose money is in escrow (ledger invariant). */
-    @Query(value = "SELECT coalesce(sum(price), 0) FROM orders WHERE status IN ('PAID', 'SHIP_OVERDUE', 'SHIPPED', 'DISPUTED', 'REFUNDING')", nativeQuery = true)
+    @Query(value = "SELECT coalesce(sum(price), 0) FROM orders WHERE status IN ('PAID', 'SHIP_OVERDUE', 'SHIPPED', 'DELIVERED', 'DISPUTED', 'REFUNDING')", nativeQuery = true)
     long escrowTotal();
 
-    @Query(value = "SELECT coalesce(sum(price), 0) FROM orders WHERE vendor_id = :vendorId AND status IN ('PAID', 'SHIP_OVERDUE', 'SHIPPED', 'DISPUTED', 'REFUNDING')", nativeQuery = true)
+    @Query(value = "SELECT coalesce(sum(price), 0) FROM orders WHERE vendor_id = :vendorId AND status IN ('PAID', 'SHIP_OVERDUE', 'SHIPPED', 'DELIVERED', 'DISPUTED', 'REFUNDING')", nativeQuery = true)
     long escrowTotal(UUID vendorId);
 
     @Query(value = "SELECT status, count(*) FROM orders WHERE vendor_id = :vendorId GROUP BY status", nativeQuery = true)

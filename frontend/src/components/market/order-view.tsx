@@ -2,13 +2,14 @@
 
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
-  AlertTriangle, ArrowLeft, Ban, CircleCheck, CreditCard, FileText, Flag, Loader2, PackageCheck, PackageX, Send, Truck, X,
+  AlertTriangle, ArrowLeft, Ban, CircleCheck, CreditCard, FileText, Flag, Loader2, PackageCheck, PackageX, Truck, X,
 } from "lucide-react";
 import Link from "next/link";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "cn";
 import { ErrorAlert, Field, SubmitButton, formValues } from "@/components/form";
 import { Card, Empty, Facts, Pill, StatusPill } from "@/components/market/bits";
+import { CheckWindow, DeliveryCodeCard, SellerDelivery, ShipForm, shippedHow } from "@/components/market/delivery";
 import { EvidenceUploader } from "@/components/market/evidence-uploader";
 import { Photo } from "@/components/market/photo";
 import { PageLoading } from "@/components/require-auth";
@@ -75,8 +76,11 @@ export function OrderView({ id, side, returning = false }: { id: string; side: S
         </div>
       ) : null}
 
+      {side === "buyer" && o.status === "DELIVERED" ? <CheckWindow order={o} /> : null}
+
       <div className="grid gap-6 lg:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)]">
         <div className="grid content-start gap-6">
+          {side === "buyer" ? <DeliveryCodeCard order={o} /> : null}
           <Card className="grid gap-5">
             <div className="flex gap-4">
               <Photo src={o.coverUrl} alt={o.title} className="size-20 shrink-0 rounded-2xl sm:size-24" />
@@ -95,6 +99,8 @@ export function OrderView({ id, side, returning = false }: { id: string; side: S
             <p className="rounded-2xl bg-muted px-4 py-3">{orderStatus[o.status][side]}</p>
             <Actions order={o} side={side} onChange={set} />
           </Card>
+
+          {side === "seller" && o.status === "SHIPPED" ? <SellerDelivery order={o} onChange={set} /> : null}
 
           {o.status === "DISPUTED" || (o.status === "COMPLETED" && side === "buyer") || o.status === "REFUNDING" || o.status === "REFUNDED" ? (
             <DisputeSummary order={o} side={side} />
@@ -159,11 +165,21 @@ function Timeline({ order: o }: { order: Order }) {
     { at: o.createdAt, label: "Order placed" },
     o.paidAt ? { at: o.paidAt, label: "Paid, held by Kova" } : o.status === "PENDING_PAYMENT" ? { at: o.expiresAt, label: "Pay before", future: true } : null,
     o.shippedAt
-      ? { at: o.shippedAt, label: "Shipped", detail: o.trackingNote }
+      ? { at: o.shippedAt, label: "Shipped", detail: [shippedHow(o.shipping), o.trackingNote].filter(Boolean).join(" · ") || undefined }
       : o.shipBy && ["PAID", "SHIP_OVERDUE"].includes(o.status)
         ? { at: o.status === "SHIP_OVERDUE" ? o.graceUntil : o.shipBy, label: o.status === "SHIP_OVERDUE" ? "Last chance to ship" : "Ship by", future: true }
         : null,
-    o.autoReleaseAt && o.status === "SHIPPED" ? { at: o.autoReleaseAt, label: "Payment released to seller", future: true } : null,
+    o.shipping.expectedBy && o.status === "SHIPPED" ? { at: o.shipping.expectedBy, label: "Expected by", future: true } : null,
+    o.shipping.deliveredAt
+      ? {
+          at: o.shipping.deliveredAt,
+          label: "Delivered",
+          detail: o.shipping.deliveredVia === "BUYER" ? "Confirmed by the buyer" : o.shipping.deliveredVia === "SELLER" ? "Code entered by the seller" : "Code entered by the rider",
+        }
+      : null,
+    o.autoReleaseAt && (o.status === "SHIPPED" || o.status === "DELIVERED")
+      ? { at: o.autoReleaseAt, label: o.status === "DELIVERED" ? "Check window ends: seller paid" : "Seller paid if delivery isn't confirmed", future: true }
+      : null,
     o.completedAt ? { at: o.completedAt, label: "Completed: seller paid" } : null,
     o.refund?.requestedAt ? { at: o.refund.requestedAt, label: "Refund started", detail: o.closeReason } : null,
     o.refund?.refundedAt ? { at: o.refund.refundedAt, label: `Refunded ${naira(o.refund.amountKobo)}` } : null,
@@ -188,7 +204,7 @@ function Timeline({ order: o }: { order: Order }) {
 
 /** The buttons for what this side can do now. Each risky action opens a small confirm panel first. */
 function Actions({ order: o, side, onChange }: { order: Order; side: Side; onChange: (o: Order) => void }) {
-  const [open, setOpen] = useState<null | "cancel" | "confirm" | "ship" | "dispute">(null);
+  const [open, setOpen] = useState<null | "cancel" | "confirm" | "received" | "ship" | "dispute">(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -223,8 +239,18 @@ function Actions({ order: o, side, onChange }: { order: Order; side: Side; onCha
     }
     if (o.status === "SHIPPED") {
       buttons.push(
+        <Button key="received" onClick={() => setOpen("received")}>
+          <PackageCheck data-icon="inline-start" /> I&apos;ve received it
+        </Button>,
+        <Button key="dispute" variant="outline" onClick={() => setOpen("dispute")}>
+          <Flag data-icon="inline-start" /> Report a problem
+        </Button>,
+      );
+    }
+    if (o.status === "DELIVERED") {
+      buttons.push(
         <Button key="confirm" onClick={() => setOpen("confirm")}>
-          <PackageCheck data-icon="inline-start" /> I got it
+          <CircleCheck data-icon="inline-start" /> Accept: pay the seller
         </Button>,
         <Button key="dispute" variant="outline" onClick={() => setOpen("dispute")}>
           <Flag data-icon="inline-start" /> Report a problem
@@ -260,14 +286,26 @@ function Actions({ order: o, side, onChange }: { order: Order; side: Side; onCha
     <div className="grid gap-4">
       {open === null ? <div className="flex flex-wrap gap-2">{buttons}</div> : null}
 
-      {open === "confirm" ? (
-        <Panel title="Release the payment?" onClose={() => setOpen(null)}>
+      {open === "received" ? (
+        <Panel title="Did it arrive?" onClose={() => setOpen(null)}>
           <p className="text-muted-foreground">
-            Only confirm if the item arrived and it&apos;s as described. {o.storeName} gets {naira(o.priceKobo)} and this can&apos;t be undone.
+            Confirm only if the item is in your hands. You then have 24 hours to check it and report a problem before {o.storeName} is paid.
+          </p>
+          <Button onClick={() => run(() => api.POST("/api/v1/orders/{id}/received", path))} disabled={busy}>
+            {busy ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <PackageCheck data-icon="inline-start" />}
+            Yes, I have it
+          </Button>
+        </Panel>
+      ) : null}
+
+      {open === "confirm" ? (
+        <Panel title="Accept and pay the seller?" onClose={() => setOpen(null)}>
+          <p className="text-muted-foreground">
+            Accept only if the item is as described. {o.storeName} gets {naira(o.priceKobo)} and this can&apos;t be undone.
           </p>
           <Button onClick={() => run(() => api.POST("/api/v1/orders/{id}/confirm", path))} disabled={busy}>
             {busy ? <Loader2 className="animate-spin" data-icon="inline-start" /> : <PackageCheck data-icon="inline-start" />}
-            Yes, it arrived. Release payment
+            Yes, all good. Pay the seller
           </Button>
         </Panel>
       ) : null}
@@ -303,20 +341,13 @@ function Actions({ order: o, side, onChange }: { order: Order; side: Side; onCha
 
       {open === "ship" ? (
         <Panel title="Mark as shipped" onClose={() => setOpen(null)}>
-          <form
-            className="grid gap-3"
-            onSubmit={(e) => {
-              e.preventDefault();
-              const note = formValues(e.currentTarget).trackingNote;
-              void run(() => api.POST("/api/v1/vendor/orders/{id}/ship", { ...path, body: { trackingNote: note || undefined } }));
+          <ShipForm
+            order={o}
+            onDone={(next) => {
+              setOpen(null);
+              onChange(next);
             }}
-          >
-            <Field id="trackingNote" label="Courier and tracking number (optional)" placeholder="GIG Logistics · GIG123456" maxLength={200} icon={Truck} />
-            <p className="text-sm text-muted-foreground">The buyer then has 48 hours after delivery to confirm or report a problem; after that you&apos;re paid automatically.</p>
-            <SubmitButton busy={busy} icon={Send}>
-              It&apos;s on its way
-            </SubmitButton>
-          </form>
+          />
         </Panel>
       ) : null}
 
@@ -373,7 +404,9 @@ function DisputeForm({ order: o, onClose, onDone }: { order: Order; onClose: () 
             What went wrong?
           </Label>
           <Select id="reason" name="reason" required>
-            {Object.entries(disputeReason).map(([k, v]) => (
+            {Object.entries(disputeReason)
+              .filter(([k]) => !(o.status === "DELIVERED" && k === "NOT_RECEIVED"))
+              .map(([k, v]) => (
               <option key={k} value={k}>
                 {v}
               </option>

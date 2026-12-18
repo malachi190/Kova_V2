@@ -9,6 +9,7 @@ import { SellerOnly } from "@/components/gates";
 const tabs: { label: string; status: OrderStatus[] }[] = [
   { label: "To ship", status: ["SHIP_OVERDUE", "PAID"] },
   { label: "On the way", status: ["SHIPPED"] },
+  { label: "Delivered", status: ["DELIVERED"] },
   { label: "Disputed", status: ["DISPUTED"] },
   { label: "Completed", status: ["COMPLETED"] },
   { label: "Cancelled", status: ["REFUNDING", "REFUNDED", "CANCELLED", "EXPIRED"] },

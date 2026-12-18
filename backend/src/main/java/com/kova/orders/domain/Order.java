@@ -26,6 +26,15 @@ public class Order {
 
     public enum RefundState { PENDING, PROCESSED, FAILED }
 
+    /** How the item travels. */
+    public enum ShipMethod { OWN_RIDER, COURIER, WAYBILL }
+
+    /** Who proved delivery: the rider (link + buyer's code), the seller (buyer's code), or the buyer's own tap. */
+    public enum DeliveredVia { RIDER_LINK, SELLER, BUYER }
+
+    /** Wrong delivery codes before code entry locks (SYSTEM.md §9.4). */
+    public static final int MAX_CODE_ATTEMPTS = 5;
+
     @Id
     private UUID id;
     private String ref;
@@ -64,6 +73,20 @@ public class Order {
     private @Nullable Instant completedAt;
     private @Nullable Instant shipReminderAt;
     private @Nullable Instant confirmReminderAt;
+    private @Nullable Instant checkReminderAt;
+
+    @Enumerated(EnumType.STRING)
+    private @Nullable ShipMethod shipMethod;
+    private @Nullable String carrier;
+    private @Nullable String trackingNumber;
+    private @Nullable Instant expectedBy;
+    private @Nullable Instant deliveredAt;
+    @Enumerated(EnumType.STRING)
+    private @Nullable DeliveredVia deliveredVia;
+    private @Nullable String deliveryCodeEncrypted;
+    private int codeAttempts;
+    private @Nullable Instant codeLockedAt;
+    private @Nullable String riderTokenHash;
 
     @Enumerated(EnumType.STRING)
     private @Nullable RefundKind refundKind;
@@ -156,12 +179,59 @@ public class Order {
         this.paidAt = paidAt;
     }
 
-    public void shipped(@Nullable String trackingNote, Duration releaseAfter, Instant now) {
+    /**
+     * On its way. If delivery is never confirmed, the money releases {@code unconfirmedRelease} after the
+     * expected date (a silent buyer can't hold it forever).
+     */
+    public void shipped(ShipMethod method, @Nullable String carrier, @Nullable String trackingNumber,
+                        @Nullable String note, Instant expectedBy, Duration unconfirmedRelease, Instant now) {
         moveTo(OrderStatus.SHIPPED, now);
         this.shippedAt = now;
-        this.trackingNote = trackingNote;
-        Instant base = shipBy != null && shipBy.isAfter(now) ? shipBy : now;
-        this.autoReleaseAt = base.plus(releaseAfter);
+        this.shipMethod = method;
+        this.carrier = carrier;
+        this.trackingNumber = trackingNumber;
+        this.trackingNote = note;
+        this.expectedBy = expectedBy;
+        this.autoReleaseAt = expectedBy.plus(unconfirmedRelease);
+    }
+
+    /** Proof of delivery: the check window starts; the rider link stops working. */
+    public void delivered(DeliveredVia via, Duration checkWindow, Instant now) {
+        moveTo(OrderStatus.DELIVERED, now);
+        this.deliveredAt = now;
+        this.deliveredVia = via;
+        this.autoReleaseAt = now.plus(checkWindow);
+        this.riderTokenHash = null;
+    }
+
+    public void deliveryCodeIssued(String encrypted) {
+        this.deliveryCodeEncrypted = encrypted;
+    }
+
+    public void riderLinkIssued(String tokenHash, Instant now) {
+        this.riderTokenHash = tokenHash;
+        this.updatedAt = now;
+    }
+
+    /** @return true if this attempt locked code entry */
+    public boolean wrongCode(Instant now) {
+        this.codeAttempts++;
+        this.updatedAt = now;
+        if (codeAttempts >= MAX_CODE_ATTEMPTS && codeLockedAt == null) {
+            this.codeLockedAt = now;
+            return true;
+        }
+        return false;
+    }
+
+    public void unlockCode(Instant now) {
+        this.codeAttempts = 0;
+        this.codeLockedAt = null;
+        this.updatedAt = now;
+    }
+
+    public void checkReminderSent(Instant now) {
+        this.checkReminderAt = now;
     }
 
     public void completed(String reason, Instant now) {
@@ -276,6 +346,16 @@ public class Order {
     public @Nullable Instant completedAt() { return completedAt; }
     public @Nullable Instant shipReminderAt() { return shipReminderAt; }
     public @Nullable Instant confirmReminderAt() { return confirmReminderAt; }
+    public @Nullable Instant checkReminderAt() { return checkReminderAt; }
+    public @Nullable ShipMethod shipMethod() { return shipMethod; }
+    public @Nullable String carrier() { return carrier; }
+    public @Nullable String trackingNumber() { return trackingNumber; }
+    public @Nullable Instant expectedBy() { return expectedBy; }
+    public @Nullable Instant deliveredAt() { return deliveredAt; }
+    public @Nullable DeliveredVia deliveredVia() { return deliveredVia; }
+    public @Nullable String deliveryCodeEncrypted() { return deliveryCodeEncrypted; }
+    public int codeAttempts() { return codeAttempts; }
+    public boolean codeLocked() { return codeLockedAt != null; }
     public @Nullable RefundKind refundKind() { return refundKind; }
     public @Nullable Long refundAmount() { return refundAmount; }
     public @Nullable String refundId() { return refundId; }

@@ -5,6 +5,7 @@ import com.kova.orders.api.OrderDtos.OrderView;
 import com.kova.orders.api.OrderDtos.PlaceOrderRequest;
 import com.kova.orders.api.OrderDtos.QuoteResponse;
 import com.kova.orders.api.OrderDtos.ReasonRequest;
+import com.kova.orders.application.DeliveryService;
 import com.kova.orders.application.OrderService;
 import com.kova.orders.domain.Order;
 import com.kova.orders.infrastructure.OrderRepository;
@@ -38,8 +39,10 @@ class OrderController {
     private final OrderService orders;
     private final OrderRepository repository;
     private final OrderViews views;
+    private final DeliveryService delivery;
 
-    OrderController(OrderService orders, OrderRepository repository, OrderViews views) {
+    OrderController(OrderService orders, OrderRepository repository, OrderViews views, DeliveryService delivery) {
+        this.delivery = delivery;
         this.orders = orders;
         this.repository = repository;
         this.views = views;
@@ -58,14 +61,14 @@ class OrderController {
     OrderView place(@Valid @RequestBody PlaceOrderRequest request) {
         Order o = orders.place(CurrentUser.id(), request.listingId(), request.quantity(), request.delivery().toAddress(),
                 ClientInfo.current());
-        return views.one(o, false);
+        return views.one(o, OrderViews.Viewer.BUYER);
     }
 
     @GetMapping
     @SecurityRequirement(name = "bearer")
     @Operation(summary = "Your purchases, newest first.")
     OrderList mine() {
-        return new OrderList(views.many(repository.findByBuyerIdOrderByCreatedAtDesc(CurrentUser.id(), Limit.of(100)), false));
+        return new OrderList(views.many(repository.findByBuyerIdOrderByCreatedAtDesc(CurrentUser.id(), Limit.of(100)), OrderViews.Viewer.BUYER));
     }
 
     @GetMapping("/{id}")
@@ -74,14 +77,14 @@ class OrderController {
     OrderView get(@PathVariable UUID id) {
         UUID user = CurrentUser.id();
         Order o = orders.forParticipant(id, user);
-        return views.one(o, !o.buyerId().equals(user));
+        return views.one(o, o.buyerId().equals(user) ? OrderViews.Viewer.BUYER : OrderViews.Viewer.SELLER);
     }
 
     @PostMapping("/{id}/checkout")
     @SecurityRequirement(name = "bearer")
     @Operation(summary = "The Paystack checkout page again (same order, same reference).")
     OrderView checkout(@PathVariable UUID id) {
-        return views.one(orders.startCheckout(id, CurrentUser.id()), false);
+        return views.one(orders.startCheckout(id, CurrentUser.id()), OrderViews.Viewer.BUYER);
     }
 
     @PostMapping("/{id}/verify-payment")
@@ -89,20 +92,26 @@ class OrderController {
     @Operation(summary = "After Paystack sends you back: Kova asks Paystack and marks the order paid. Safe to repeat.")
     OrderView verifyPayment(@PathVariable UUID id) {
         orders.forBuyer(id, CurrentUser.id());
-        return views.one(orders.confirmPayment(id), false);
+        return views.one(orders.confirmPayment(id), OrderViews.Viewer.BUYER);
     }
 
     @PostMapping("/{id}/cancel")
     @SecurityRequirement(name = "bearer")
     @Operation(summary = "Before payment: cancel. After payment, before shipping: cancel and get the price back.")
     OrderView cancel(@PathVariable UUID id, @Valid @RequestBody(required = false) ReasonRequest request) {
-        return views.one(orders.cancelByBuyer(id, CurrentUser.id(), request == null ? null : request.reason()), false);
+        return views.one(orders.cancelByBuyer(id, CurrentUser.id(), request == null ? null : request.reason()), OrderViews.Viewer.BUYER);
+    }
+
+    @PostMapping("/{id}/received")
+    @Operation(summary = "\"I've received it\" (for couriers and waybills): marks it delivered and starts the 24h check window.")
+    OrderView received(@PathVariable UUID id) {
+        return views.one(delivery.receivedByBuyer(id, CurrentUser.id()), OrderViews.Viewer.BUYER);
     }
 
     @PostMapping("/{id}/confirm")
     @SecurityRequirement(name = "bearer")
     @Operation(summary = "I got it: releases the money to the seller.")
     OrderView confirm(@PathVariable UUID id) {
-        return views.one(orders.confirmDelivery(id, CurrentUser.id()), false);
+        return views.one(orders.confirmDelivery(id, CurrentUser.id()), OrderViews.Viewer.BUYER);
     }
 }

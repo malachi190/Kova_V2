@@ -3,6 +3,8 @@ package com.kova.orders.api;
 import com.kova.orders.domain.DeliveryAddress;
 import com.kova.orders.domain.FeeCalculator;
 import com.kova.orders.domain.Order;
+import com.kova.orders.domain.Order.DeliveredVia;
+import com.kova.orders.domain.Order.ShipMethod;
 import com.kova.orders.domain.OrderStatus;
 import com.kova.orders.domain.RefundKind;
 import com.kova.orders.infrastructure.OrderHistory;
@@ -15,6 +17,7 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Pattern;
 import jakarta.validation.constraints.Size;
 import java.time.Instant;
+import java.time.LocalDate;
 import java.util.List;
 import java.util.UUID;
 import org.jspecify.annotations.Nullable;
@@ -49,7 +52,27 @@ public final class OrderDtos {
     public record RequiredReasonRequest(@NotBlank @Size(max = 300) String reason) {
     }
 
-    public record ShipRequest(@Nullable @Size(max = 200) @Schema(description = "Courier and tracking number, optional") String trackingNote) {
+    /** Everything optional for older clients: defaults to own rider, expected in 2 days. */
+    public record ShipRequest(
+            @Nullable ShipMethod method,
+            @Nullable @Size(max = 60) @Schema(description = "Courier or transport company. Required for COURIER") String carrier,
+            @Nullable @Size(max = 60) @Schema(description = "Tracking or waybill number. Required for WAYBILL") String trackingNumber,
+            @Nullable @Schema(description = "Expected delivery date (Lagos), today to 7 days ahead") LocalDate expectedBy,
+            @Nullable @Size(max = 200) @Schema(description = "Anything else for the buyer") String trackingNote) {
+    }
+
+    public record DeliveryCodeRequest(@NotBlank @Pattern(regexp = "\\s*\\d{6}\\s*", message = "must be 6 digits")
+                                      @Schema(description = "The buyer's 6-digit code") String code) {
+    }
+
+    /** Proof of delivery, for the seller, buyer and admin views. */
+    public record DeliveryInfo(@Nullable ShipMethod method, @Nullable String carrier, @Nullable String trackingNumber,
+                               @Nullable Instant expectedBy, @Nullable Instant deliveredAt, @Nullable DeliveredVia deliveredVia,
+                               @Nullable @Schema(description = "Buyer only, until delivered") String code,
+                               @Schema(description = "Wrong codes so far (seller and admin)") int codeAttempts,
+                               boolean codeLocked,
+                               @Nullable @Schema(description = "Seller only, right after shipping or asking for a new one: "
+                                       + "the rider link's path (/deliver/<token>). Shown once") String riderLinkPath) {
     }
 
     public record QuoteResponse(long priceKobo, long serviceFeeKobo, long totalKobo, int feeVersion) {
@@ -80,7 +103,7 @@ public final class OrderDtos {
                             Instant createdAt, Instant expiresAt, @Nullable Instant paidAt, @Nullable Instant shipBy,
                             @Nullable Instant graceUntil, @Nullable Instant shippedAt, @Nullable String trackingNote,
                             @Nullable Instant autoReleaseAt, @Nullable Instant completedAt, @Nullable RefundView refund,
-                            @Nullable String closeReason) {
+                            @Nullable String closeReason, DeliveryInfo shipping) {
     }
 
     public record OrderList(List<OrderView> items) {

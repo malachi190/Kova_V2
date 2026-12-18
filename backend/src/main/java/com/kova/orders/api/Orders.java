@@ -14,7 +14,8 @@ public interface Orders {
                         @Nullable Instant shipBy, @Nullable Instant graceUntil, @Nullable Instant shippedAt,
                         @Nullable String trackingNote, @Nullable Instant autoReleaseAt,
                         @Nullable Long refundAmountKobo, @Nullable String closeReason, String deliveryName,
-                        String deliveryCity, String deliveryState, Instant createdAt) {
+                        String deliveryCity, String deliveryState, Instant createdAt,
+                        @Nullable Instant expectedBy, @Nullable Instant deliveredAt, @Nullable String shippedHow) {
     }
 
     Optional<OrderSummary> find(UUID orderId);

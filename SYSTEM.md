@@ -437,13 +437,13 @@ stateDiagram-v2
 - Who refunds what (§11.3): buyer/seller cancel and missed ship date → full amount minus Paystack's fee; dispute lost by the seller → price only.
 - APIs: `/api/v1/orders` (buyer: quote, place, list, get, checkout, verify-payment, cancel, confirm), `/api/v1/vendor/orders` (seller: list, summary, ship, cancel), `/api/v1/admin/orders` (list by status, one order with the buyer's email + Paystack fee + history, held payments, refund held payment, retry refund). **Paged and searched in the database** (owner, 2026-12-18: no "newest 200" cap): `orders.application.OrderLists` + `infrastructure.OrderSearch`, 50 a page (≤ 100), newest first by `(created_at, id)` cursor; `q` matches order number, item title and delivery name (`ILIKE`, trigram indexes, `V15__orders_paging_search.sql`), plus for admins a buyer's exact email (`UserDirectory.findByEmail`) and part of a store name (`VendorDirectory.idsByStoreName`). Same for `GET /api/v1/vendor/orders` (own orders; no email or store search). The buyer list stays one page of 100 for now. Web: `/admin/orders` and `/seller/orders` share `OrderBrowser` (server search, status tabs, Load more) and `/admin/orders/[id]` (money, people, delivery, history), added 2026-12-18 after the owner couldn't find an order in admin. The seller sees the delivery address only after payment.
 
-### 9.4 Delivery confirmation (Phase 3, owner decision 2026-12-18) · planned
+### 9.4 Delivery confirmation (Phase 3, owner decision 2026-12-18) · built
 
 **Why:** in Phase 2 "shipped" is the seller's word and nothing proves delivery, so money moves on timers and "not received" disputes are one word against another. Money should move on **proof of delivery**: fast for honest sellers, and a buyer who received the item can't credibly claim otherwise.
 
 **Flow:** Paid → seller ships → **Delivered** (proof) → **24h check window** → Completed (money to the seller's Available balance).
 - **Shipping:** the seller marks the order shipped with how it travels (own rider, courier with name + tracking number, or park waybill with waybill number) and an **expected delivery date** (at most 7 days ahead). That date drives buyer reminders and the fallback below.
-- **Delivery code (main proof):** at payment the buyer gets a **6-digit code** on their order page and in the "order shipped" email: *"Only give this code when the item is in your hands. Kova will never ask you for it."* Stored encrypted (like TOTP secrets), shown only to the buyer.
+- **Delivery code (main proof):** at payment the buyer gets a **6-digit code** on their order page: *"Give it to the rider only once the item is in your hands. Kova will never ask you for it."* The "order shipped" email points to it but doesn't contain it (emails get forwarded and stay in inboxes; in-app notifications are stored as text). Stored encrypted with the order id bound in (`FieldEncryptor`, context `orders.delivery-code:<id>`), compared in constant time, shown only to the buyer and only until delivery. Orders paid before this existed get a code when they ship.
   - **Rider link** (no courier accounts or app): when the order ships, the seller gets a private link (`/deliver/<token>`, 32 random bytes, stored hashed, dead once the order leaves `SHIPPED`) to send their rider, e.g. on WhatsApp. It opens on any phone, shows the order number, item and delivery area, and asks for the buyer's code. The seller can also enter the code from their own dashboard.
   - **Brute force:** 5 wrong codes lock code entry for that order (seller and admin alerted; the buyer can still tap "I've received it"; an admin can unlock). The link and code-entry endpoint are rate-limited per IP.
   - **Evidence:** who entered the code (rider link or seller), when, IP and device are kept on the order history for disputes.
@@ -453,6 +453,13 @@ stateDiagram-v2
 - **Safety nets:** not shipped by `ship_by` + 24h grace → automatic refund (unchanged). Shipped but never confirmed → the buyer is asked on the expected date; if they neither confirm nor dispute by **expected date + 3 days**, the money releases to the seller (a silent buyer can't hold it forever).
 - **Money:** no new ledger account. The money stays held (`VENDOR_PENDING`) through the window and moves to `VENDOR_AVAILABLE` on `COMPLETED`, as today. The seller sees "Delivered · releasing in 23h". ("Processing" keeps meaning withdrawals on the way to a bank.)
 - **Orders already shipped** when this goes live keep their old release time.
+
+**Implemented (2026-12-18):** migration `V17__orders_delivery.sql` (status `DELIVERED`; `ship_method`, `carrier`, `tracking_number`, `expected_by`, `delivered_at`, `delivered_via` (`RIDER_LINK` / `SELLER` / `BUYER`), `delivery_code_encrypted`, `code_attempts`, `code_locked_at`, `rider_token_hash`, `check_reminder_at`). `auto_release_at` stays the single "money releases at" time.
+- `orders.application.DeliveryService` (ship, rider links, code entry, buyer's "received", admin unlock) and `DeliveryCodes` (code generation/encryption, rider tokens: 32 random bytes, only the SHA-256 is stored, so the link is shown to the seller **once**; "New rider link" replaces it). A wrong code is counted even though the request fails (`noRollbackFor`). Code entry and the "I've received it" tap record who, how, IP and device in `order_events`.
+- Settings (`kova.orders`): `check-window` 24h, `unconfirmed-release` 3d, `max-transit` 7d, `check-reminder-before` 4h. Rate limits per IP: `delivery-link` 60/10 min, `delivery-code` 10/10 min.
+- APIs: seller `POST /vendor/orders/{id}/ship` (method, carrier, trackingNumber, expectedBy, trackingNote; all optional for old clients: own rider, 2 days), `/{id}/rider-link`, `/{id}/delivery-code`; public `GET /api/v1/deliveries/{token}` (order number, item, store, buyer's **first name**, city and state only) and `POST /{token}/confirm`; buyer `POST /orders/{id}/received`, `/{id}/confirm` (= accept, from `SHIPPED` or `DELIVERED`); admin `POST /admin/orders/{id}/unlock-delivery-code` (audit-logged). Order views carry `shipping` (`code` for the buyer only).
+- Events `order.delivered`, `order.check-reminder`, `order.delivery-code-locked` (buyer gets a security notice; seller told; `ALERT` logged).
+- Web: buyer code card, "I've received it", check-window banner, Accept / Report a problem (no "not received" once delivered); seller shipping form (my rider / courier / waybill, expected date), rider link with Copy and WhatsApp, code entry; rider page `/deliver/[token]` (no sign-in, not indexed); admin delivery facts and unlock; "Delivered" tabs.
 
 ---
 
@@ -846,7 +853,7 @@ Owner decisions (2026-12-17): Paystack **test mode** (real API, keys in env); li
 
 
 ### Phase 3: Marketplace (in progress)
-Done: category tree (2026-12-18).
+Done: category tree, delivery confirmation (2026-12-18).
 Owner decisions (2026-12-18): categories are a **two-level** admin-managed tree (category → subcategory; the 12 fixed ones become the top level); a multi-seller cart charges the service fee **per seller order**, exactly as if each were bought alone; **payout account change** is built in this phase (email code + admin review + security email); PWA = **installable + offline page** only. Already done early: search with filters and Load more (§15), SSR public pages.
 - Categories, thumbnails, moderation
 - Search (full-text + trigram, filters, cursor pagination), on the home page alongside the newest listings

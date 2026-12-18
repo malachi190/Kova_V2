@@ -72,11 +72,13 @@ public class OrderService implements Orders {
     private final JdbcClient jdbc;
     private final Clock clock;
     private final String frontendOrigin;
+    private final DeliveryCodes codes;
 
     OrderService(OrderRepository orders, OrderHistory history, Catalog catalog, VendorDirectory vendors,
                  UserDirectory users, Ledger ledger, PaymentGateway payments, Outbox outbox, AuditTrail audit,
                  RateLimiter rateLimiter, OrderProperties props, TransactionTemplate tx, JdbcClient jdbc, Clock clock,
-                 @Value("${kova.security.frontend-origin}") String frontendOrigin) {
+                 @Value("${kova.security.frontend-origin}") String frontendOrigin, DeliveryCodes codes) {
+        this.codes = codes;
         this.orders = orders;
         this.history = history;
         this.catalog = catalog;
@@ -234,6 +236,7 @@ public class OrderService implements Orders {
         }
         OrderStatus from = o.status();
         o.paid(charge.amount(), charge.fees(), paidAt, props.grace(), now);
+        codes.ensureCode(o);
         ledger.post(LedgerEntries.buyerPaid(o.id(), o.vendorId(), o.price(), o.kovaFee(), o.payoutReserve(), charge.fees()));
         history.record(o.id(), from, OrderStatus.PAID, Actor.SYSTEM, "Payment verified with " + payments.name(), now);
         publish(OrderEvents.PAID, o, null);
@@ -277,28 +280,14 @@ public class OrderService implements Orders {
         return o;
     }
 
-    @Transactional
-    public Order ship(UUID orderId, UUID sellerUserId, @Nullable String trackingNote) {
-        Order o = lockedForSeller(orderId, sellerUserId);
-        if (o.status() != OrderStatus.PAID && o.status() != OrderStatus.SHIP_OVERDUE) {
-            throw KovaException.conflict("CANNOT_SHIP", "Only paid orders can be marked as shipped.");
-        }
-        Instant now = clock.instant();
-        OrderStatus from = o.status();
-        o.shipped(trackingNote == null || trackingNote.isBlank() ? null : trackingNote.trim(), props.releaseAfter(), now);
-        history.record(o.id(), from, OrderStatus.SHIPPED, Actor.vendor(sellerUserId), o.trackingNote(), now);
-        publish(OrderEvents.SHIPPED, o, null);
-        return o;
-    }
-
-    /** Buyer got it: escrow is released to the seller's Available balance. */
+    /** Buyer accepts the order (on its way or in the check window): escrow goes to the seller's Available balance. */
     @Transactional
     public Order confirmDelivery(UUID orderId, UUID buyerId) {
         Order o = lockedForBuyer(orderId, buyerId);
-        if (o.status() != OrderStatus.SHIPPED) {
+        if (o.status() != OrderStatus.SHIPPED && o.status() != OrderStatus.DELIVERED) {
             throw KovaException.conflict("CANNOT_CONFIRM", "You can confirm delivery once the seller has shipped.");
         }
-        complete(o, "Buyer confirmed delivery", Actor.buyer(buyerId));
+        complete(o, "The buyer accepted the order", Actor.buyer(buyerId));
         return o;
     }
 
@@ -309,14 +298,19 @@ public class OrderService implements Orders {
     public void openDispute(UUID orderId, UUID buyerUserId, String reason) {
         Order o = lockedForBuyer(orderId, buyerUserId);
         Instant now = clock.instant();
-        if (o.status() != OrderStatus.SHIPPED) {
+        if (o.status() != OrderStatus.SHIPPED && o.status() != OrderStatus.DELIVERED) {
             throw KovaException.conflict("CANNOT_DISPUTE", "You can open a dispute once the order has shipped.");
         }
+        if (o.status() == OrderStatus.DELIVERED && "NOT_RECEIVED".equals(reason)) {
+            throw KovaException.conflict("ALREADY_DELIVERED",
+                    "Delivery was confirmed for this order, so it can't be reported as not received. Report what's wrong with the item instead.");
+        }
+        OrderStatus from = o.status();
         if (o.autoReleaseAt() != null && !now.isBefore(o.autoReleaseAt())) {
             throw KovaException.conflict("DISPUTE_WINDOW_CLOSED", "The time to open a dispute on this order has passed.");
         }
         o.moveTo(OrderStatus.DISPUTED, now);
-        history.record(o.id(), OrderStatus.SHIPPED, OrderStatus.DISPUTED, Actor.buyer(buyerUserId), reason, now);
+        history.record(o.id(), from, OrderStatus.DISPUTED, Actor.buyer(buyerUserId), reason, now);
         publish(OrderEvents.DISPUTED, o, reason);
     }
 
@@ -395,7 +389,21 @@ public class OrderService implements Orders {
         return new OrderSummary(o.id(), o.ref(), o.buyerId(), o.vendorId(), o.listingId(), o.title(), o.quantity(),
                 o.status().name(), o.price(), o.serviceFee(), o.total(), o.paidAt(), o.shipBy(), o.graceUntil(),
                 o.shippedAt(), o.trackingNote(), o.autoReleaseAt(), o.refundAmount(), o.closeReason(),
-                o.delivery().name(), o.delivery().city(), o.delivery().state(), o.createdAt());
+                o.delivery().name(), o.delivery().city(), o.delivery().state(), o.createdAt(), o.expectedBy(), o.deliveredAt(),
+                shippedHow(o));
+    }
+
+    /** "by GIG Logistics, tracking 12345" for messages; null when it wasn't said. */
+    static @Nullable String shippedHow(Order o) {
+        if (o.shipMethod() == null) {
+            return o.trackingNote();
+        }
+        String how = switch (o.shipMethod()) {
+            case OWN_RIDER -> "with the seller's rider";
+            case COURIER -> "by " + o.carrier();
+            case WAYBILL -> "by waybill" + (o.carrier() == null ? "" : " via " + o.carrier());
+        };
+        return o.trackingNumber() == null ? how : how + ", tracking " + o.trackingNumber();
     }
 
     @Transactional(readOnly = true)
@@ -421,11 +429,11 @@ public class OrderService implements Orders {
         return orders.findById(orderId).filter(o -> o.buyerId().equals(buyerId)).orElseThrow(OrderService::notFound);
     }
 
-    private Order lockedForBuyer(UUID orderId, UUID buyerId) {
+    Order lockedForBuyer(UUID orderId, UUID buyerId) {
         return orders.lock(orderId).filter(o -> o.buyerId().equals(buyerId)).orElseThrow(OrderService::notFound);
     }
 
-    private Order lockedForSeller(UUID orderId, UUID sellerUserId) {
+    Order lockedForSeller(UUID orderId, UUID sellerUserId) {
         UUID vendorId = vendors.findByUserId(sellerUserId).map(VendorSummary::id).orElseThrow(OrderService::notFound);
         return orders.lock(orderId).filter(o -> o.vendorId().equals(vendorId)).orElseThrow(OrderService::notFound);
     }
