@@ -94,3 +94,47 @@ export function useAdminCategories() {
     },
   });
 }
+
+export function useModeration(queue: "REPORTED" | "TAKEN_DOWN") {
+  return useQuery({
+    queryKey: ["admin", "moderation", queue],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/moderation/listings", { params: { query: { queue } } });
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function useBannedWords() {
+  return useQuery({
+    queryKey: ["admin", "moderation", "words"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/moderation/banned-words");
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function usePayoutChanges(decided: boolean) {
+  return useQuery({
+    queryKey: ["admin", "payout-changes", decided],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/payout-changes", { params: { query: { decided } } });
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+export function useReportedPeople(queue: "REPORTED" | "SUSPENDED") {
+  return useQuery({
+    queryKey: ["admin", "people", queue],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/people", { params: { query: { queue } } });
+      if (error) throw error;
+      return data;
+    },
+  });
+}

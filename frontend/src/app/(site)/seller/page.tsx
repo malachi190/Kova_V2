@@ -3,20 +3,23 @@
 import { useQuery } from "@tanstack/react-query";
 import { AlertTriangle, ArrowRight, Banknote, Clock, Hourglass, PackageCheck, Plus, Truck, Wallet } from "lucide-react";
 import Link from "next/link";
-import { Card, PageTitle, Stat } from "@/components/market/bits";
+import { Card, Facts, PageTitle, Stat } from "@/components/market/bits";
 import { OrderRows, placed } from "@/components/market/order-list";
 import { PageLoading } from "@/components/require-auth";
 import { buttonVariants } from "@/components/ui/button";
 import { api } from "@/lib/api/client";
 import { useVendorProfile } from "@/lib/api/queries";
+import { TrustedBadge } from "@/components/market/stars";
+import { useSellerTrust } from "@/lib/api/reviews";
 import { useSellerSummary, useWallet } from "@/lib/api/seller";
-import { naira } from "@/lib/format";
+import { naira, type Schemas } from "@/lib/format";
 import { SellerOnly } from "@/components/gates";
 
 function SellerOverviewContent() {
   const store = useVendorProfile(true);
   const wallet = useWallet();
   const summary = useSellerSummary();
+  const trust = useSellerTrust(!!store.data);
   const toShip = useQuery({
     queryKey: ["seller", "orders", "to-ship"],
     queryFn: async () => {
@@ -79,6 +82,8 @@ function SellerOverviewContent() {
         )}
       </Card>
 
+      {trust.data && s ? <TrustCard trust={trust.data} storeId={s.id} /> : null}
+
       <div className="grid gap-3 sm:grid-cols-2">
         <Link href="/seller/wallet" className="flex items-center gap-4 rounded-3xl bg-forest p-5 text-white transition-transform hover:-translate-y-0.5">
           <span className="grid size-11 place-items-center rounded-2xl bg-sun text-forest">
@@ -99,6 +104,41 @@ function SellerOverviewContent() {
         ) : null}
       </div>
     </div>
+  );
+}
+
+/** The seller's own score and what it is made of. Buyers see the badge and the reviews, never the number. */
+function TrustCard({ trust: t, storeId }: { trust: Schemas["SellerTrust"]; storeId: string }) {
+  return (
+    <Card className="grid gap-4">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="flex flex-wrap items-center gap-3 text-lg font-bold">Your reputation {t.trusted ? <TrustedBadge /> : null}</h2>
+        <Link href={`/stores/${storeId}#reviews`} className={buttonVariants({ variant: "ghost", size: "sm" })}>
+          See your store <ArrowRight data-icon="inline-end" />
+        </Link>
+      </div>
+      <div className="grid gap-x-8 gap-y-4 sm:grid-cols-[160px_minmax(0,1fr)]">
+        <div className="grid content-start gap-1">
+          <span className="font-display text-4xl font-bold">
+            {t.score ?? "–"}
+            <span className="text-lg text-muted-foreground">/100</span>
+          </span>
+          <span className="text-sm text-muted-foreground">{t.score == null ? `Your score starts after 5 completed orders (${t.completed} so far).` : "Only you and Kova see this score."}</span>
+        </div>
+        <Facts
+          rows={[
+            ["Rating", t.rating == null ? "No reviews yet" : `${t.rating.toFixed(1)} from ${t.reviews} ${t.reviews === 1 ? "review" : "reviews"}`],
+            ["Shipped on time", `${t.onTimePercent}%`],
+            ["Disputes lost", t.disputesLost],
+          ]}
+        />
+      </div>
+      {t.trusted ? null : (
+        <p className="text-sm text-muted-foreground">
+          Earn the Trusted seller badge with 10 completed orders, 3 reviews averaging 4 stars or more, 90% shipped on time, few lost disputes and a score of 80. Based on the last 12 months.
+        </p>
+      )}
+    </Card>
   );
 }
 

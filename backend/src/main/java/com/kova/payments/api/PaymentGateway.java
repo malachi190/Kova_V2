@@ -11,7 +11,7 @@ import org.jspecify.annotations.Nullable;
  */
 public interface PaymentGateway {
 
-    /** Where to send the buyer to pay. The reference is ours (the order id), so retries are safe. */
+    /** Where to send the buyer to pay. The reference is ours (the checkout id), so retries are safe. */
     record Checkout(String reference, String authorizationUrl) {
     }
 
@@ -36,10 +36,11 @@ public interface PaymentGateway {
     Charge verify(String reference);
 
     /**
-     * Refunds part or all of a payment. Safe to call again for the same payment: an existing refund is
-     * returned instead of creating a second one.
+     * Refunds part or all of a payment. One payment can cover several orders, each refunded on its own, so
+     * {@code orderRef} (KV-…) says which refund this is. Safe to call again: a refund already made for that
+     * order is returned instead of creating a second one, unless it failed.
      */
-    Refund refund(String reference, Money amount, String note);
+    Refund refund(String reference, String orderRef, Money amount, String reason);
 
     Refund refundStatus(String refundId);
 

@@ -1,14 +1,17 @@
 package com.kova.notifications.application;
 
+import com.kova.catalog.api.CatalogEvents;
 import com.kova.disputes.api.DisputeEvents;
 import com.kova.identity.api.IdentityEvents;
 import com.kova.identity.api.UserDirectory;
 import com.kova.orders.api.OrderEvents;
 import com.kova.orders.api.Orders;
 import com.kova.orders.api.Orders.OrderSummary;
+import com.kova.reviews.api.ReviewEvents;
 import com.kova.shared.messaging.EventEnvelope;
 import com.kova.shared.money.Money;
 import com.kova.vendor.api.VendorDirectory;
+import com.kova.vendor.api.VendorEvents;
 import com.kova.wallet.api.WalletEvents;
 import java.time.Instant;
 import java.time.ZoneId;
@@ -57,8 +60,20 @@ public class ActivityMessages {
         if (type.startsWith("wallet.")) {
             return wallet(type, p);
         }
+        if (type.startsWith("listing.")) {
+            return listing(type, p);
+        }
         if (type.equals(IdentityEvents.PASSWORD_CHANGED)) {
             return List.of(passwordChanged(p));
+        }
+        if (type.equals(IdentityEvents.SUSPENDED) || type.equals(IdentityEvents.REINSTATED)) {
+            return List.of(suspension(type, p));
+        }
+        if (type.equals(ReviewEvents.BADGE_EARNED)) {
+            return badge(type, p);
+        }
+        if (type.startsWith("vendor.payout-change-")) {
+            return List.of(payoutChange(type, p));
         }
         UUID orderId = UUID.fromString(p.get("orderId").asString());
         OrderSummary o = orders.find(orderId).orElse(null);
@@ -144,12 +159,13 @@ public class ActivityMessages {
                             "/seller/wallet", true, "Money released", rows(o, "Released", o.price().toString()), "Go to your wallet", null, null));
                 }
                 out.add(new Message(o.buyerId(), type, "Order complete",
-                        "Thanks for shopping safely. " + o.title() + " is complete.", buyerLink, false, "Complete", rows,
-                        "View your order", null, null));
+                        "Thanks for shopping safely. How was " + store + "? Your review helps the next buyer.", buyerLink, false,
+                        "Complete", rows, "Leave a review", null, null));
             }
             case OrderEvents.EXPIRED -> out.add(new Message(o.buyerId(), type, "Your checkout expired",
-                    "We didn't receive payment for " + o.title() + " in time, so the item went back on sale.",
-                    "/listings/" + o.listingId(), false, "Expired", rows, "See the listing", null, null));
+                    "We didn't receive payment for " + o.title() + " in time, so it went back on sale.",
+                    o.items().size() == 1 ? "/listings/" + o.listingId() : buyerLink, false, "Expired", rows,
+                    o.items().size() == 1 ? "See the listing" : "View your order", null, null));
             case OrderEvents.REFUND_REQUESTED -> {
                 out.add(new Message(o.buyerId(), type, "Your refund is on its way",
                         "Order " + o.ref() + " was cancelled (" + reason(p, o) + "). We've asked our payment provider to refund "
@@ -178,6 +194,16 @@ public class ActivityMessages {
                     o.title() + " was expected by " + day(o.expectedBy()) + ". Got it? Tap \"I've received it\". Not yet? "
                             + "Report it before " + when(o.autoReleaseAt()) + ", when the payment goes to the seller.",
                     buyerLink, true, "Action needed", rows(o, "Report by", when(o.autoReleaseAt())), "Update your order", null, null));
+            case ReviewEvents.POSTED -> {
+                int stars = p.path("rating").asInt();
+                if (seller != null) {
+                    out.add(new Message(seller, type, "New review: " + stars + (stars == 1 ? " star" : " stars"),
+                            "A buyer reviewed " + o.title() + ". You can reply once, and everyone will see it.", sellerLink, false,
+                            "New review", rows, "Read it", null, null));
+                }
+            }
+            case ReviewEvents.REPLIED -> out.add(new Message(o.buyerId(), type, store + " replied to your review",
+                    "See what they said about " + o.title() + ".", buyerLink, false, "Reply", rows, "Read the reply", null, null));
             case DisputeEvents.OPENED -> {
                 if (seller != null) {
                     out.add(new Message(seller, type, "A buyer reported a problem",
@@ -239,6 +265,78 @@ public class ActivityMessages {
             default -> null;
         };
         return m == null ? List.of() : List.of(m);
+    }
+
+    /** An admin took a listing down, or brought it back. */
+    private List<Message> listing(String type, JsonNode p) {
+        UUID seller = vendors.find(UUID.fromString(p.get("vendorId").asString()))
+                .map(VendorDirectory.VendorSummary::userId).orElse(null);
+        if (seller == null) {
+            return List.of();
+        }
+        String title = p.get("title").asString();
+        Map<String, String> rows = new LinkedHashMap<>();
+        rows.put("Listing", title);
+        if (type.equals(CatalogEvents.TAKEN_DOWN)) {
+            rows.put("Reason", p.get("reason").asString());
+            return List.of(new Message(seller, type, "We removed your listing: " + title,
+                    "Our team reviewed this listing and took it down. Reason: " + p.get("reason").asString()
+                            + " Orders already placed on it carry on as normal.",
+                    "/seller/listings", true, "Listing removed", rows, "Go to your listings", null, null));
+        }
+        return List.of(new Message(seller, type, "Your listing is back: " + title,
+                "We took another look and restored this listing. It's hidden for now: publish it when you're ready.",
+                "/seller/listings/" + p.get("listingId").asString(), true, "Listing restored", rows, "Open your listing", null, null));
+    }
+
+    private static Message suspension(String type, JsonNode p) {
+        UUID user = UUID.fromString(p.get("userId").asString());
+        if (type.equals(IdentityEvents.REINSTATED)) {
+            return new Message(user, type, "Your Kova account is open again",
+                    "The suspension has been lifted and you can sign in as usual. If you sell on Kova, your listings are paused: "
+                            + "check them and put them back on sale.",
+                    "/account", true, "Account open", new LinkedHashMap<>(), "Go to your account", null, null);
+        }
+        String reason = p.get("reason").asString();
+        return new Message(user, type, "Your Kova account was suspended",
+                "Our team reviewed your account and suspended it, so you can't sign in for now. Orders already paid for carry on: "
+                        + "money is released or refunded by the usual rules. Think this is a mistake? Reply to this email.",
+                "/", true, "Account suspended", new LinkedHashMap<>(Map.of("Reason", reason)), "Go to Kova", null, null);
+    }
+
+    private List<Message> badge(String type, JsonNode p) {
+        return vendors.find(UUID.fromString(p.get("vendorId").asString())).map(v -> List.of(new Message(v.userId(), type,
+                "You're now a Trusted seller", "Great reviews, orders shipped on time and happy buyers: " + v.storeName()
+                        + " has earned the Trusted seller badge. Buyers see it on your store and listings.",
+                "/stores/" + v.id(), true, "Badge earned", new LinkedHashMap<>(), "See your store", null, null))).orElse(List.of());
+    }
+
+    /** Security emails: whoever asked, the owner of the store hears about it at their own address. */
+    private Message payoutChange(String type, JsonNode p) {
+        UUID user = UUID.fromString(p.get("userId").asString());
+        String to = p.get("bankName").asString() + " " + p.get("account").asString();
+        String from = p.get("oldBankName").asString() + " " + p.get("oldAccount").asString();
+        Map<String, String> rows = new LinkedHashMap<>();
+        rows.put("New account", to);
+        rows.put("Current account", from);
+        String link = "/seller/settings";
+        return switch (type) {
+            case VendorEvents.PAYOUT_CHANGE_REQUESTED -> new Message(user, type, "Someone asked to change your payout account",
+                    "We were asked to pay you into " + to + " instead. Our team will review it; until then, your money still goes to "
+                            + from + ". Wasn't you? Cancel it in your store settings now and change your password.",
+                    link, true, "Security", rows, "Review the change", null, null);
+            case VendorEvents.PAYOUT_CHANGE_APPROVED -> {
+                rows.clear();
+                rows.put("New account", to);
+                rows.put("Old account", from);
+                yield new Message(user, type, "Your payout account was changed",
+                        "New withdrawals now go to " + to + ". Wasn't you? Change your password and contact Kova support right away.",
+                        link, true, "Security", rows, "Open settings", null, null);
+            }
+            default -> new Message(user, type, "Your new payout account wasn't approved",
+                    "Your money still goes to " + from + ". Reason: " + p.path("reason").asString("") + ".",
+                    link, true, "Not approved", rows, "Open settings", null, null);
+        };
     }
 
     /** A security notice: always emailed, so the owner hears about it even if someone else did it. */

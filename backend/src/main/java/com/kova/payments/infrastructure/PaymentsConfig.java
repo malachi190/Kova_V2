@@ -70,8 +70,8 @@ class PaymentsConfig {
         }
 
         @Override
-        public Refund refund(String reference, Money amount, String note) {
-            return paystack.refund(reference, amount, note);
+        public Refund refund(String reference, String orderRef, Money amount, String reason) {
+            return paystack.refund(reference, orderRef, amount, reason);
         }
 
         @Override

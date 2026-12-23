@@ -45,6 +45,8 @@ public class User {
     private int failedLogins;
     private @Nullable Instant lockedUntil;
     private @Nullable Instant lastLoginAt;
+    private @Nullable Instant suspendedAt;
+    private @Nullable String suspendedReason;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -173,6 +175,29 @@ public class User {
         lockedUntil = null;
         lastLoginAt = now;
         touch(now);
+    }
+
+    /** An admin blocks the account: no sign-in, no refresh, until reinstated. */
+    public void suspend(String reason, Instant now) {
+        status = UserStatus.DISABLED;
+        suspendedAt = now;
+        suspendedReason = reason;
+        touch(now);
+    }
+
+    public void reinstate(Instant now) {
+        status = UserStatus.ACTIVE;
+        suspendedAt = null;
+        suspendedReason = null;
+        touch(now);
+    }
+
+    public @Nullable Instant suspendedAt() {
+        return suspendedAt;
+    }
+
+    public @Nullable String suspendedReason() {
+        return suspendedReason;
     }
 
     public void acceptTotpStep(long step, Instant now) {

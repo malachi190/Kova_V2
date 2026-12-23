@@ -2,8 +2,8 @@ import { ImageOff } from "lucide-react";
 import { cn } from "cn";
 
 /**
- * A listing or evidence photo from object storage. Plain <img>: photos are already sized by the
- * seller's upload and served from the bucket's CDN, so Next's optimizer would only add a hop.
+ * A listing or evidence photo from object storage. Plain <img>: the worker already makes a small
+ * version for cards and lists (thumbUrl), and both are served from the bucket's CDN, so Next's optimizer would only add a hop.
  */
 export function Photo({ src, alt, className }: { src?: string | null; alt: string; className?: string }) {
   if (!src) {

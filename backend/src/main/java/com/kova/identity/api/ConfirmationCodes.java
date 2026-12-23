@@ -5,7 +5,7 @@ import java.util.UUID;
 /** Email codes that confirm a sensitive action of a signed-in user (e.g. a withdrawal). */
 public interface ConfirmationCodes {
 
-    enum Action { WITHDRAWAL }
+    enum Action { WITHDRAWAL, PAYOUT_CHANGE }
 
     /** Emails a 6-digit code to the user's address. Rate limited. */
     void send(Action action, UUID userId);

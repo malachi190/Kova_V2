@@ -22,7 +22,8 @@ public class SimulatedPaymentGateway implements PaymentGateway {
 
     private final Map<String, Payment> payments = new ConcurrentHashMap<>();
     private final Map<String, Refund> refunds = new ConcurrentHashMap<>();
-    private final Map<String, String> refundByReference = new ConcurrentHashMap<>();
+    private final Map<String, String> refundByOrder = new ConcurrentHashMap<>();
+    private final Map<String, Money> refundedByReference = new ConcurrentHashMap<>();
     private final Clock clock;
     private volatile boolean holdRefunds;
     private volatile boolean down;
@@ -63,22 +64,28 @@ public class SimulatedPaymentGateway implements PaymentGateway {
     }
 
     @Override
-    public Refund refund(String reference, Money amount, String note) {
+    public Refund refund(String reference, String orderRef, Money amount, String reason) {
         failIfDown();
-        String existing = refundByReference.get(reference);
-        if (existing != null) {
+        String existing = refundByOrder.get(orderRef);
+        if (existing != null && refunds.get(existing).status() != RefundStatus.FAILED) {
             return refunds.get(existing);
         }
-        String id = "rfnd-" + reference;
+        String id = "rfnd-" + orderRef + (existing == null ? "" : "-again");
+        refundedByReference.merge(reference, amount, Money::plus);
         Refund refund = new Refund(id, holdRefunds ? RefundStatus.PENDING : RefundStatus.PROCESSED);
         refunds.put(id, refund);
-        refundByReference.put(reference, id);
+        refundByOrder.put(orderRef, id);
         return refund;
     }
 
+    /** Test hook: everything asked back from one payment so far. */
+    public Money refunded(String reference) {
+        return refundedByReference.getOrDefault(reference, Money.ZERO);
+    }
+
     /** Test hook: settle a held refund. */
-    public void settleRefund(String reference, RefundStatus status) {
-        String id = refundByReference.get(reference);
+    public void settleRefund(String orderRef, RefundStatus status) {
+        String id = refundByOrder.get(orderRef);
         refunds.put(id, new Refund(id, status));
     }
 

@@ -30,6 +30,17 @@
         "required" : [ "email", "id", "phoneVerified", "roles" ],
         "type" : "object"
       },
+      "AddBannedPhraseRequest" : {
+        "properties" : {
+          "phrase" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "phrase" ],
+        "type" : "object"
+      },
       "AddressRequest" : {
         "properties" : {
           "address" : {
@@ -181,6 +192,37 @@
         "required" : [ "buyerId", "history", "order", "paidAmountKobo", "paystackFeeKobo" ],
         "type" : "object"
       },
+      "AdminPayoutChangeView" : {
+        "properties" : {
+          "change" : {
+            "$ref" : "#/components/schemas/PayoutChangeView"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "legalName" : {
+            "type" : "string"
+          },
+          "oldAccount" : {
+            "type" : "string"
+          },
+          "oldBankName" : {
+            "type" : "string"
+          },
+          "requestedIp" : {
+            "type" : "string"
+          },
+          "storeName" : {
+            "type" : "string"
+          },
+          "vendorId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "change", "legalName", "oldAccount", "oldBankName", "storeName", "vendorId" ],
+        "type" : "object"
+      },
       "AdminWithdrawalView" : {
         "properties" : {
           "requestedBy" : {
@@ -281,6 +323,10 @@
           "bankName" : {
             "type" : "string"
           },
+          "lastChange" : {
+            "$ref" : "#/components/schemas/PayoutChangeView",
+            "description" : "The last request to change it"
+          },
           "status" : {
             "enum" : [ "NONE", "PENDING", "VERIFIED" ],
             "type" : "string"
@@ -305,6 +351,19 @@
         "required" : [ "code", "name" ],
         "type" : "object"
       },
+      "BannedPhrase" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "phrase" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "phrase" ],
+        "type" : "object"
+      },
       "BecomeSellerRequest" : {
         "properties" : {
           "password" : {
@@ -319,6 +378,132 @@
           }
         },
         "required" : [ "password", "phone" ],
+        "type" : "object"
+      },
+      "CartCheckoutRequest" : {
+        "properties" : {
+          "delivery" : {
+            "$ref" : "#/components/schemas/AddressRequest"
+          },
+          "totalKobo" : {
+            "description" : "The totalKobo you were shown; a different total now answers CART_CHANGED",
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "delivery", "totalKobo" ],
+        "type" : "object"
+      },
+      "CartItemView" : {
+        "properties" : {
+          "available" : {
+            "description" : "How many can be bought now (0: sold out or taken off sale)",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "coverUrl" : {
+            "type" : "string"
+          },
+          "listingId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "priceKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "unitPriceKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "available", "listingId", "priceKobo", "quantity", "title", "unitPriceKobo" ],
+        "type" : "object"
+      },
+      "CartQuantityRequest" : {
+        "properties" : {
+          "quantity" : {
+            "format" : "int32",
+            "maximum" : 10,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "quantity" ],
+        "type" : "object"
+      },
+      "CartSellerView" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CartItemView"
+            },
+            "type" : "array"
+          },
+          "priceKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "problem" : {
+            "type" : "string"
+          },
+          "serviceFeeKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "storeName" : {
+            "type" : "string"
+          },
+          "totalKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "vendorId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "items", "priceKobo", "serviceFeeKobo", "storeName", "totalKobo", "vendorId" ],
+        "type" : "object"
+      },
+      "CartView" : {
+        "properties" : {
+          "priceKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "ready" : {
+            "description" : "Can be checked out as it is",
+            "type" : "boolean"
+          },
+          "sellers" : {
+            "items" : {
+              "$ref" : "#/components/schemas/CartSellerView"
+            },
+            "type" : "array"
+          },
+          "serviceFeeKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "units" : {
+            "description" : "Items counted with their quantities",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "priceKobo", "ready", "sellers", "serviceFeeKobo", "totalKobo", "units" ],
         "type" : "object"
       },
       "CategoryRef" : {
@@ -380,6 +565,39 @@
           }
         },
         "required" : [ "icon", "liveListings", "name", "slug", "subcategories" ],
+        "type" : "object"
+      },
+      "CheckoutView" : {
+        "properties" : {
+          "checkoutUrl" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "orders" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderView"
+            },
+            "type" : "array"
+          },
+          "totalKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "orders", "totalKobo" ],
+        "type" : "object"
+      },
+      "CloseReportsRequest" : {
+        "properties" : {
+          "upheld" : {
+            "description" : "The reports were right, but a suspension isn't needed",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "upheld" ],
         "type" : "object"
       },
       "CodeSentResponse" : {
@@ -738,6 +956,17 @@
         "required" : [ "id", "side", "url" ],
         "type" : "object"
       },
+      "HideReviewRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 300,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "Item" : {
         "properties" : {
           "body" : {
@@ -932,6 +1161,23 @@
         "required" : [ "items" ],
         "type" : "object"
       },
+      "ListingReportView" : {
+        "properties" : {
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "SCAM", "PROHIBITED", "FAKE", "MISLEADING", "OFFENSIVE", "OTHER" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "reason" ],
+        "type" : "object"
+      },
       "ListingRequest" : {
         "properties" : {
           "category" : {
@@ -1019,6 +1265,28 @@
         },
         "type" : "object"
       },
+      "ModerationCase" : {
+        "properties" : {
+          "listing" : {
+            "$ref" : "#/components/schemas/ListingDetail"
+          },
+          "reports" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ListingReportView"
+            },
+            "type" : "array"
+          },
+          "takenDownAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "takenDownReason" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "listing", "reports" ],
+        "type" : "object"
+      },
       "MovementView" : {
         "properties" : {
           "at" : {
@@ -1088,6 +1356,34 @@
         "required" : [ "note", "orderId", "reason" ],
         "type" : "object"
       },
+      "OrderItemView" : {
+        "properties" : {
+          "coverUrl" : {
+            "type" : "string"
+          },
+          "listingId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "priceKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "quantity" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "unitPriceKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "listingId", "priceKobo", "quantity", "title", "unitPriceKobo" ],
+        "type" : "object"
+      },
       "OrderList" : {
         "properties" : {
           "items" : {
@@ -1113,6 +1409,19 @@
           }
         },
         "required" : [ "items" ],
+        "type" : "object"
+      },
+      "OrderReviewView" : {
+        "properties" : {
+          "canWrite" : {
+            "description" : "You may write or change it now",
+            "type" : "boolean"
+          },
+          "review" : {
+            "$ref" : "#/components/schemas/ReviewView"
+          }
+        },
+        "required" : [ "canWrite" ],
         "type" : "object"
       },
       "OrderView" : {
@@ -1153,6 +1462,12 @@
             "format" : "uuid",
             "type" : "string"
           },
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/OrderItemView"
+            },
+            "type" : "array"
+          },
           "listingId" : {
             "format" : "uuid",
             "type" : "string"
@@ -1181,6 +1496,10 @@
           "serviceFeeKobo" : {
             "format" : "int64",
             "type" : "integer"
+          },
+          "sharedCheckout" : {
+            "$ref" : "#/components/schemas/SharedCheckout",
+            "description" : "Buyer only"
           },
           "shipBy" : {
             "format" : "date-time",
@@ -1219,7 +1538,7 @@
             "type" : "string"
           }
         },
-        "required" : [ "createdAt", "expiresAt", "id", "listingId", "paymentHeld", "priceKobo", "quantity", "ref", "serviceFeeKobo", "shipping", "status", "storeName", "title", "totalKobo", "unitPriceKobo", "vendorId" ],
+        "required" : [ "createdAt", "expiresAt", "id", "items", "listingId", "paymentHeld", "priceKobo", "quantity", "ref", "serviceFeeKobo", "shipping", "status", "storeName", "title", "totalKobo", "unitPriceKobo", "vendorId" ],
         "type" : "object"
       },
       "Page" : {
@@ -1275,17 +1594,112 @@
         "required" : [ "accountName", "accountNumber", "bankName" ],
         "type" : "object"
       },
+      "PayoutChangeRequest" : {
+        "properties" : {
+          "accountNumber" : {
+            "minLength" : 1,
+            "pattern" : "\\d{10}",
+            "type" : "string"
+          },
+          "bankCode" : {
+            "maxLength" : 10,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "code" : {
+            "minLength" : 1,
+            "pattern" : "\\d{6}",
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountNumber", "bankCode", "code" ],
+        "type" : "object"
+      },
+      "PayoutChangeView" : {
+        "properties" : {
+          "accountName" : {
+            "type" : "string"
+          },
+          "accountNumber" : {
+            "type" : "string"
+          },
+          "bankName" : {
+            "type" : "string"
+          },
+          "decidedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "rejectReason" : {
+            "type" : "string"
+          },
+          "requestedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "status" : {
+            "enum" : [ "PENDING", "APPROVED", "REJECTED", "CANCELLED" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "accountNumber", "bankName", "id", "requestedAt", "status" ],
+        "type" : "object"
+      },
+      "PersonReportView" : {
+        "properties" : {
+          "context" : {
+            "enum" : [ "STORE", "ORDER", "REVIEW", "CHAT" ],
+            "type" : "string"
+          },
+          "contextId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "SCAM", "OFF_KOVA_PAYMENT", "FAKE_ITEMS", "ABUSE", "OTHER", "LOST_DISPUTES" ],
+            "type" : "string"
+          },
+          "reviewHidden" : {
+            "description" : "For REVIEW: already taken down",
+            "type" : "boolean"
+          },
+          "reviewText" : {
+            "description" : "For REVIEW: what it says",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "context", "contextId", "createdAt", "reason", "status" ],
+        "type" : "object"
+      },
       "Photo" : {
         "properties" : {
           "id" : {
             "format" : "uuid",
             "type" : "string"
           },
+          "thumbUrl" : {
+            "description" : "Small version for lists; the same as url until it is made",
+            "type" : "string"
+          },
           "url" : {
             "type" : "string"
           }
         },
-        "required" : [ "id", "url" ],
+        "required" : [ "id", "thumbUrl", "url" ],
         "type" : "object"
       },
       "PhotoUploadRequest" : {
@@ -1448,6 +1862,17 @@
         "required" : [ "amountKobo", "status" ],
         "type" : "object"
       },
+      "RejectChangeRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 300,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "RejectRequest" : {
         "properties" : {
           "reason" : {
@@ -1456,6 +1881,101 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ReplyRequest" : {
+        "properties" : {
+          "text" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "text" ],
+        "type" : "object"
+      },
+      "ReportListingRequest" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "SCAM", "PROHIBITED", "FAKE", "MISLEADING", "OFFENSIVE", "OTHER" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ReportPersonRequest" : {
+        "properties" : {
+          "context" : {
+            "description" : "Where you met them: STORE, ORDER or REVIEW",
+            "enum" : [ "STORE", "ORDER", "REVIEW", "CHAT" ],
+            "type" : "string"
+          },
+          "contextId" : {
+            "description" : "The store, order or review id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "SCAM", "OFF_KOVA_PAYMENT", "FAKE_ITEMS", "ABUSE", "OTHER", "LOST_DISPUTES" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "context", "contextId", "reason" ],
+        "type" : "object"
+      },
+      "ReportedPerson" : {
+        "properties" : {
+          "disputesLostAsBuyer" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "disputesLostAsSeller" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "reports" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PersonReportView"
+            },
+            "type" : "array"
+          },
+          "storeName" : {
+            "type" : "string"
+          },
+          "suspendedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "suspendedReason" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vendorId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "disputesLostAsBuyer", "disputesLostAsSeller", "email", "name", "reports", "userId" ],
         "type" : "object"
       },
       "RequiredReasonRequest" : {
@@ -1502,6 +2022,59 @@
           }
         },
         "required" : [ "note" ],
+        "type" : "object"
+      },
+      "ReviewPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReviewView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "ReviewView" : {
+        "properties" : {
+          "comment" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "hidden" : {
+            "description" : "An admin took it down",
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "itemTitle" : {
+            "type" : "string"
+          },
+          "rating" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "repliedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reply" : {
+            "type" : "string"
+          },
+          "reviewerName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "hidden", "id", "itemTitle", "rating", "reviewerName" ],
         "type" : "object"
       },
       "RiderView" : {
@@ -1580,6 +2153,68 @@
           }
         },
         "required" : [ "chargedKobo", "day", "escrowKobo", "id", "pendingKobo", "problems", "ranAt", "status" ],
+        "type" : "object"
+      },
+      "SavedAddress" : {
+        "properties" : {
+          "address" : {
+            "type" : "string"
+          },
+          "city" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "isDefault" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "phone" : {
+            "type" : "string"
+          },
+          "state" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "address", "city", "id", "isDefault", "name", "phone", "state" ],
+        "type" : "object"
+      },
+      "SavedAddressRequest" : {
+        "properties" : {
+          "address" : {
+            "maxLength" : 200,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "city" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "makeDefault" : {
+            "type" : "boolean"
+          },
+          "name" : {
+            "maxLength" : 80,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "phone" : {
+            "minLength" : 1,
+            "pattern" : "^\\+?[0-9 ]{10,16}$",
+            "type" : "string"
+          },
+          "state" : {
+            "maxLength" : 40,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "address", "city", "makeDefault", "name", "phone", "state" ],
         "type" : "object"
       },
       "SearchPage" : {
@@ -1687,6 +2322,58 @@
         "required" : [ "awaitingPayment", "completed", "disputed", "inTransit", "overdue", "salesLast30DaysKobo", "toShip" ],
         "type" : "object"
       },
+      "SellerTrust" : {
+        "properties" : {
+          "completed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "disputesLost" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "onTimePercent" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rating" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "reviews" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "score" : {
+            "description" : "0 to 100; null until 5 completed orders",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "trusted" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "completed", "disputesLost", "onTimePercent", "reviews", "trusted" ],
+        "type" : "object"
+      },
+      "SharedCheckout" : {
+        "properties" : {
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "orders" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "totalKobo" : {
+            "format" : "int64",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "id", "orders", "totalKobo" ],
+        "type" : "object"
+      },
       "ShipRequest" : {
         "properties" : {
           "carrier" : {
@@ -1731,6 +2418,64 @@
         "required" : [ "items" ],
         "type" : "object"
       },
+      "StorePage" : {
+        "properties" : {
+          "completedOrders" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "liveListings" : {
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "since" : {
+            "description" : "When the store opened",
+            "format" : "date-time",
+            "type" : "string"
+          }
+        },
+        "required" : [ "completedOrders", "id", "liveListings", "name", "since" ],
+        "type" : "object"
+      },
+      "StoreTrust" : {
+        "properties" : {
+          "onTimePercent" : {
+            "description" : "Percent of the last 12 months' orders shipped by their date; null under 5 orders",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rating" : {
+            "description" : "Average of all reviews, one decimal; null before the first",
+            "format" : "double",
+            "type" : "number"
+          },
+          "reviews" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "stars" : {
+            "description" : "How many 1-, 2-, 3-, 4- and 5-star reviews",
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "trusted" : {
+            "description" : "Kova's badge for a strong track record",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "reviews", "stars", "trusted" ],
+        "type" : "object"
+      },
       "StoreView" : {
         "properties" : {
           "completedOrders" : {
@@ -1762,6 +2507,30 @@
           }
         },
         "required" : [ "liveListings", "name", "slug" ],
+        "type" : "object"
+      },
+      "SuspendRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "Shown to the person",
+            "maxLength" : 500,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "TakeDownRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "Shown to the seller",
+            "maxLength" : 500,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "TokenResponse" : {
@@ -1812,6 +2581,17 @@
           }
         },
         "required" : [ "hidden", "name" ],
+        "type" : "object"
+      },
+      "UpdateMeRequest" : {
+        "properties" : {
+          "displayName" : {
+            "maxLength" : 60,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "displayName" ],
         "type" : "object"
       },
       "UpdateProfileRequest" : {
@@ -1958,6 +2738,23 @@
         },
         "required" : [ "accountName", "accountNumber", "amountKobo", "bankName", "createdAt", "id", "status" ],
         "type" : "object"
+      },
+      "WriteReviewRequest" : {
+        "properties" : {
+          "comment" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "rating" : {
+            "format" : "int32",
+            "maximum" : 5,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "rating" ],
+        "type" : "object"
       }
     },
     "securitySchemes" : {
@@ -1977,7 +2774,7 @@
   "paths" : {
     "/api/v1/admin/audit-log" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "cursor",
@@ -2083,7 +2880,7 @@
     },
     "/api/v1/admin/categories/{id}" : {
       "delete" : {
-        "operationId" : "delete",
+        "operationId" : "delete_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2359,9 +3156,204 @@
         "tags" : [ "Admin: escrow" ]
       }
     },
+    "/api/v1/admin/moderation/banned-words" : {
+      "get" : {
+        "operationId" : "bannedWords",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/BannedPhrase"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: words and phrases sellers can't use in a listing.",
+        "tags" : [ "Moderation" ]
+      },
+      "post" : {
+        "operationId" : "ban",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/AddBannedPhraseRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/BannedPhrase"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: ban a word or phrase (whole words, any case). Listings already live are not touched.",
+        "tags" : [ "Moderation" ]
+      }
+    },
+    "/api/v1/admin/moderation/banned-words/{id}" : {
+      "delete" : {
+        "operationId" : "unban",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "tags" : [ "Moderation" ]
+      }
+    },
+    "/api/v1/admin/moderation/listings" : {
+      "get" : {
+        "operationId" : "cases",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "queue",
+          "required" : false,
+          "schema" : {
+            "default" : "REPORTED",
+            "enum" : [ "REPORTED", "TAKEN_DOWN" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ModerationCase"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: listings with open reports (longest-waiting first), or the ones admins removed (latest first). Up to 100.",
+        "tags" : [ "Moderation" ]
+      }
+    },
+    "/api/v1/admin/moderation/listings/{id}/dismiss" : {
+      "post" : {
+        "operationId" : "dismiss",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: nothing wrong, close the open reports.",
+        "tags" : [ "Moderation" ]
+      }
+    },
+    "/api/v1/admin/moderation/listings/{id}/restore" : {
+      "post" : {
+        "operationId" : "restore",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: undo a removal. The listing comes back paused; its seller puts it live again.",
+        "tags" : [ "Moderation" ]
+      }
+    },
+    "/api/v1/admin/moderation/listings/{id}/take-down" : {
+      "post" : {
+        "operationId" : "takeDown",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/TakeDownRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: remove a listing (reported or not). The seller is told the reason; placed orders carry on.",
+        "tags" : [ "Moderation" ]
+      }
+    },
     "/api/v1/admin/orders" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -2440,7 +3432,7 @@
     },
     "/api/v1/admin/orders/{id}" : {
       "get" : {
-        "operationId" : "get_6",
+        "operationId" : "get_9",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -2571,6 +3563,239 @@
         "tags" : [ "Admin: orders" ]
       }
     },
+    "/api/v1/admin/payout-changes" : {
+      "get" : {
+        "operationId" : "list_4",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "decided",
+          "required" : false,
+          "schema" : {
+            "default" : false,
+            "type" : "boolean"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AdminPayoutChangeView"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Changes waiting for a decision, oldest first; decided=true: the last 100 decided.",
+        "tags" : [ "Admin: payout accounts" ]
+      }
+    },
+    "/api/v1/admin/payout-changes/{id}/approve" : {
+      "post" : {
+        "operationId" : "approve_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminPayoutChangeView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Withdrawals go to the new account from now on. The seller is emailed. Audit-logged.",
+        "tags" : [ "Admin: payout accounts" ]
+      }
+    },
+    "/api/v1/admin/payout-changes/{id}/reject" : {
+      "post" : {
+        "operationId" : "reject_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/RejectChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminPayoutChangeView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Keep the old account. The seller sees the reason. Audit-logged.",
+        "tags" : [ "Admin: payout accounts" ]
+      }
+    },
+    "/api/v1/admin/people" : {
+      "get" : {
+        "operationId" : "people",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "queue",
+          "required" : false,
+          "schema" : {
+            "default" : "REPORTED",
+            "enum" : [ "REPORTED", "SUSPENDED" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ReportedPerson"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: people with open reports (longest-waiting first), or the suspended ones (latest first). Up to 100.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
+    "/api/v1/admin/people/{userId}/close-reports" : {
+      "post" : {
+        "operationId" : "close",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CloseReportsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: close the open reports without suspending.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
+    "/api/v1/admin/people/{userId}/reinstate" : {
+      "post" : {
+        "operationId" : "reinstate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: lift the suspension. Listings stay paused until the seller puts them back.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
+    "/api/v1/admin/people/{userId}/suspend" : {
+      "post" : {
+        "operationId" : "suspend",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SuspendRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: block the account. Signs them out, takes their listings off sale and closes the reports. Open orders carry on.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
     "/api/v1/admin/reconciliation" : {
       "get" : {
         "operationId" : "recent",
@@ -2627,9 +3852,81 @@
         "tags" : [ "Admin: reconciliation" ]
       }
     },
+    "/api/v1/admin/reviews/{id}/hide" : {
+      "post" : {
+        "operationId" : "hide",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HideReviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: take a review down. It stops counting.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
+    "/api/v1/admin/reviews/{id}/show" : {
+      "post" : {
+        "operationId" : "show",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: put a review back.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
     "/api/v1/admin/withdrawals" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -3016,9 +4313,225 @@
         "tags" : [ "Auth" ]
       }
     },
+    "/api/v1/cart" : {
+      "get" : {
+        "operationId" : "get_8",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CartView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Your cart, grouped by seller, with live prices, stock and fees.",
+        "tags" : [ "Cart" ]
+      }
+    },
+    "/api/v1/cart/checkout" : {
+      "post" : {
+        "operationId" : "checkout_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CartCheckoutRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CheckoutView"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "One order per seller, stock reserved for 30 minutes, one Paystack payment. Empties the cart.",
+        "tags" : [ "Cart" ]
+      }
+    },
+    "/api/v1/cart/items/{listingId}" : {
+      "delete" : {
+        "operationId" : "remove_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "listingId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CartView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Remove an item.",
+        "tags" : [ "Cart" ]
+      },
+      "put" : {
+        "operationId" : "put",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "listingId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CartQuantityRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CartView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Add an item, or set how many of it. Nothing is reserved until checkout.",
+        "tags" : [ "Cart" ]
+      }
+    },
+    "/api/v1/checkouts/{id}" : {
+      "get" : {
+        "operationId" : "get_7",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CheckoutView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "tags" : [ "Cart" ]
+      }
+    },
+    "/api/v1/checkouts/{id}/pay" : {
+      "post" : {
+        "operationId" : "pay",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CheckoutView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "The Paystack page again (same payment, same amount).",
+        "tags" : [ "Cart" ]
+      }
+    },
+    "/api/v1/checkouts/{id}/verify-payment" : {
+      "post" : {
+        "operationId" : "verifyPayment_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/CheckoutView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "After Paystack sends you back: Kova asks Paystack and marks every order paid. Safe to repeat.",
+        "tags" : [ "Cart" ]
+      }
+    },
     "/api/v1/deliveries/{token}" : {
       "get" : {
-        "operationId" : "get_5",
+        "operationId" : "get_6",
         "parameters" : [ {
           "in" : "path",
           "name" : "token",
@@ -3169,7 +4682,7 @@
     },
     "/api/v1/disputes/{id}" : {
       "get" : {
-        "operationId" : "get_4",
+        "operationId" : "get_5",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3305,6 +4818,15 @@
             "type" : [ "string", "null" ]
           }
         }, {
+          "description" : "Only this store's listings",
+          "in" : "query",
+          "name" : "store",
+          "required" : false,
+          "schema" : {
+            "format" : "uuid",
+            "type" : [ "string", "null" ]
+          }
+        }, {
           "in" : "query",
           "name" : "sort",
           "required" : false,
@@ -3348,7 +4870,7 @@
     },
     "/api/v1/listings/{id}" : {
       "get" : {
-        "operationId" : "get_3",
+        "operationId" : "get_4",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3374,6 +4896,40 @@
         "tags" : [ "Listings" ]
       }
     },
+    "/api/v1/listings/{id}/reports" : {
+      "post" : {
+        "operationId" : "report_1",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportListingRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Report a listing to Kova. Reporting the same listing again while the first report is open changes nothing.",
+        "tags" : [ "Moderation" ]
+      }
+    },
     "/api/v1/me" : {
       "get" : {
         "operationId" : "me",
@@ -3392,6 +4948,204 @@
         "security" : [ {
           "bearer" : [ ]
         } ],
+        "tags" : [ "Me" ]
+      },
+      "patch" : {
+        "operationId" : "update_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/UpdateMeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/Account"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Change your display name.",
+        "tags" : [ "Me" ]
+      }
+    },
+    "/api/v1/me/addresses" : {
+      "get" : {
+        "operationId" : "list",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SavedAddress"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Your saved delivery addresses, the default first.",
+        "tags" : [ "Me" ]
+      },
+      "post" : {
+        "operationId" : "add",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SavedAddressRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "201" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SavedAddress"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "Created"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Save an address (up to 10). The first one becomes the default.",
+        "tags" : [ "Me" ]
+      }
+    },
+    "/api/v1/me/addresses/{id}" : {
+      "delete" : {
+        "operationId" : "delete",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SavedAddress"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Delete an address.",
+        "tags" : [ "Me" ]
+      },
+      "put" : {
+        "operationId" : "change",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SavedAddressRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SavedAddress"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Change an address. Orders already placed keep the old one.",
+        "tags" : [ "Me" ]
+      }
+    },
+    "/api/v1/me/addresses/{id}/default" : {
+      "post" : {
+        "operationId" : "makeDefault",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/SavedAddress"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Use this address first at checkout.",
         "tags" : [ "Me" ]
       }
     },
@@ -3429,7 +5183,7 @@
     },
     "/api/v1/notifications" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "responses" : {
           "200" : {
             "content" : {
@@ -3585,7 +5339,7 @@
     },
     "/api/v1/orders/{id}" : {
       "get" : {
-        "operationId" : "get_2",
+        "operationId" : "get_3",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3776,6 +5530,76 @@
         "tags" : [ "Orders" ]
       }
     },
+    "/api/v1/orders/{id}/review" : {
+      "get" : {
+        "operationId" : "ofOrder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "The review of this order, for its buyer and seller.",
+        "tags" : [ "Reviews and trust" ]
+      },
+      "put" : {
+        "operationId" : "write",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WriteReviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Buyer: review a completed order, or change the review within 14 days.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
     "/api/v1/orders/{id}/verify-payment" : {
       "post" : {
         "operationId" : "verifyPayment",
@@ -3838,6 +5662,131 @@
         "tags" : [ "Disputes" ]
       }
     },
+    "/api/v1/reports" : {
+      "post" : {
+        "operationId" : "report",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportPersonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Report a seller, the other side of an order, or a reviewer. They aren't told.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
+    "/api/v1/stores/{id}" : {
+      "get" : {
+        "operationId" : "get_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StorePage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "A verified seller's store. Their listings: GET /listings/search?store={id}.",
+        "tags" : [ "Stores" ]
+      }
+    },
+    "/api/v1/stores/{id}/reviews" : {
+      "get" : {
+        "operationId" : "ofStore",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 10,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "A store's reviews, newest first.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
+    "/api/v1/stores/{id}/trust" : {
+      "get" : {
+        "operationId" : "trust",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreTrust"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "A store's rating, badge and shipping record.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
     "/api/v1/vendor/bank-account" : {
       "post" : {
         "operationId" : "setBankAccount",
@@ -3867,6 +5816,73 @@
           "bearer" : [ ]
         } ],
         "summary" : "Set the payout account. The account name must match your verified name.",
+        "tags" : [ "Vendor" ]
+      }
+    },
+    "/api/v1/vendor/bank-account/change" : {
+      "delete" : {
+        "operationId" : "cancelPayoutChange",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Cancel a change that is still waiting for review.",
+        "tags" : [ "Vendor" ]
+      },
+      "post" : {
+        "operationId" : "requestPayoutChange",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/PayoutChangeRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "202" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ProfileResponse"
+                }
+              }
+            },
+            "description" : "Accepted"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Step 2: the new account and the code. Kova reviews it; the current account is used until then.",
+        "tags" : [ "Vendor" ]
+      }
+    },
+    "/api/v1/vendor/bank-account/change-code" : {
+      "post" : {
+        "operationId" : "sendPayoutChangeCode",
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Change the payout account, step 1: emails you a 6-digit code.",
         "tags" : [ "Vendor" ]
       }
     },
@@ -4359,7 +6375,7 @@
     },
     "/api/v1/vendor/orders" : {
       "get" : {
-        "operationId" : "list",
+        "operationId" : "list_1",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -4670,6 +6686,69 @@
         "tags" : [ "Vendor" ]
       }
     },
+    "/api/v1/vendor/reviews/{id}/reply" : {
+      "post" : {
+        "operationId" : "reply",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReplyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Seller: reply once to a review. Everyone sees it.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
+    "/api/v1/vendor/trust" : {
+      "get" : {
+        "operationId" : "mine_3",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SellerTrust"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Seller: your own score and what it is made of (last 12 months).",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
     "/api/v1/vendor/wallet" : {
       "get" : {
         "operationId" : "get_1",
@@ -4772,6 +6851,9 @@
     }
   },
   "tags" : [ {
+    "description" : "Anyone signed in can report a seller, a buyer or a reviewer; admins decide.",
+    "name" : "Reports about people"
+  }, {
     "description" : "Money held, released, processing and paid out. ADMIN only.",
     "name" : "Admin: escrow"
   }, {
@@ -4796,8 +6878,14 @@
     "description" : "The rider link: enter the buyer's code on handover. No sign-in.",
     "name" : "Deliveries"
   }, {
+    "description" : "Buy from several sellers with one payment. Each seller's part becomes its own order.",
+    "name" : "Cart"
+  }, {
     "description" : "The signed-in user's account.",
     "name" : "Me"
+  }, {
+    "description" : "Approve or decline a seller's new payout account.",
+    "name" : "Admin: payout accounts"
   }, {
     "description" : "Held payments, failed refunds, order history.",
     "name" : "Admin: orders"
@@ -4814,7 +6902,16 @@
     "description" : "Browse live listings. Public.",
     "name" : "Listings"
   }, {
+    "description" : "Reviews of completed orders, and how far a seller can be trusted.",
+    "name" : "Reviews and trust"
+  }, {
     "description" : "Something wrong with an order: buyer opens, seller responds, Kova decides.",
     "name" : "Disputes"
+  }, {
+    "description" : "Public seller pages.",
+    "name" : "Stores"
+  }, {
+    "description" : "Anyone signed in can report a listing; admins decide.",
+    "name" : "Moderation"
   } ]
 }

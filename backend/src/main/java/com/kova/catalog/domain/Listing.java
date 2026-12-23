@@ -49,6 +49,8 @@ public class Listing {
     @Enumerated(EnumType.STRING)
     private ListingStatus status;
     private @Nullable Instant publishedAt;
+    private @Nullable Instant takenDownAt;
+    private @Nullable String takenDownReason;
     private Instant createdAt;
     private Instant updatedAt;
 
@@ -129,6 +131,25 @@ public class Listing {
         updatedAt = now;
     }
 
+    /** Removed by an admin; the seller can't bring it back. */
+    public void takeDown(String reason, Instant now) {
+        requireNotRemoved();
+        remove(now);
+        takenDownAt = now;
+        takenDownReason = reason;
+    }
+
+    /** Undoes {@link #takeDown}. Never straight back to live: that is the seller's choice. */
+    public void restore(Instant now) {
+        if (takenDownAt == null) {
+            throw new IllegalStateException("Only listings taken down by an admin can be restored");
+        }
+        takenDownAt = null;
+        takenDownReason = null;
+        status = publishedAt == null ? ListingStatus.DRAFT : ListingStatus.PAUSED;
+        updatedAt = now;
+    }
+
     public ListingImage addImage(String key, String contentType, long size, Instant now) {
         requireNotRemoved();
         if (images.size() >= MAX_IMAGES) {
@@ -193,6 +214,8 @@ public class Listing {
     public String state() { return state; }
     public ListingStatus status() { return status; }
     public @Nullable Instant publishedAt() { return publishedAt; }
+    public @Nullable Instant takenDownAt() { return takenDownAt; }
+    public @Nullable String takenDownReason() { return takenDownReason; }
     public Instant createdAt() { return createdAt; }
     public Instant updatedAt() { return updatedAt; }
     public List<ListingImage> images() { return List.copyOf(images); }

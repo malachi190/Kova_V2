@@ -35,4 +35,8 @@ public interface DisputeRepository extends JpaRepository<Dispute, UUID> {
 
     @Query("SELECT count(d) FROM Dispute d WHERE d.vendorId = :vendorId AND d.resolution = com.kova.disputes.domain.Dispute.Resolution.REFUNDED_TO_BUYER")
     long lostBySeller(UUID vendorId);
+
+    long countByBuyerIdAndResolutionAndResolvedAtGreaterThanEqual(UUID buyerId, Dispute.Resolution resolution, Instant since);
+
+    long countByVendorIdAndResolutionAndResolvedAtGreaterThanEqual(UUID vendorId, Dispute.Resolution resolution, Instant since);
 }

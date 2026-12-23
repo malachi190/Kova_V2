@@ -8,6 +8,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { useVendorProfile } from "@/lib/api/queries";
 import { day } from "@/lib/format";
 import { SellerOnly } from "@/components/gates";
+import { PayoutChange } from "./payout-change";
 
 function SellerSettingsContent() {
   const store = useVendorProfile(true);
@@ -29,6 +30,11 @@ function SellerSettingsContent() {
         <h2 className="flex items-center gap-2 text-lg font-bold">
           <Store className="size-5 text-leaf" aria-hidden /> Store
         </h2>
+        {verified ? (
+          <Link href={`/stores/${s.id}`} className="w-fit text-sm font-semibold text-primary hover:underline">
+            See your store the way buyers do
+          </Link>
+        ) : null}
         <Facts
           rows={[
             ["Store name", s.storeName],
@@ -70,6 +76,7 @@ function SellerSettingsContent() {
             ]}
           />
         ) : null}
+        {paid ? <PayoutChange bank={s.bankAccount} /> : null}
       </Card>
       {!verified || !paid ? (
         <Link href="/vendor/onboarding" className={buttonVariants({ className: "justify-self-start" })}>

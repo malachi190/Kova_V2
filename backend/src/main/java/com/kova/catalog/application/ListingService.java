@@ -1,6 +1,7 @@
 package com.kova.catalog.application;
 
 import com.kova.catalog.api.Catalog;
+import com.kova.catalog.api.CatalogEvents;
 import com.kova.catalog.domain.Listing;
 import com.kova.catalog.domain.ListingImage;
 import com.kova.catalog.domain.ListingStatus;
@@ -8,6 +9,7 @@ import com.kova.catalog.infrastructure.ListingRepository;
 import com.kova.catalog.infrastructure.ListingStock;
 import com.kova.shared.error.KovaException;
 import com.kova.shared.id.UuidV7;
+import com.kova.shared.outbox.Outbox;
 import com.kova.shared.storage.ObjectStorage;
 import com.kova.shared.storage.ObjectStorage.StoredObject;
 import com.kova.shared.storage.ObjectStorage.Upload;
@@ -49,10 +51,14 @@ public class ListingService implements Catalog {
     private final VendorDirectory vendors;
     private final ObjectStorage storage;
     private final CategoryService categories;
+    private final BannedWords bannedWords;
+    private final Outbox outbox;
     private final Clock clock;
 
     ListingService(ListingRepository listings, ListingStock stock, VendorDirectory vendors, ObjectStorage storage,
-                   CategoryService categories, Clock clock) {
+                   CategoryService categories, BannedWords bannedWords, Outbox outbox, Clock clock) {
+        this.bannedWords = bannedWords;
+        this.outbox = outbox;
         this.listings = listings;
         this.categories = categories;
         this.stock = stock;
@@ -66,6 +72,7 @@ public class ListingService implements Catalog {
     @Transactional
     public Listing create(UUID userId, Listing.Details details) {
         VendorSummary vendor = seller(userId);
+        bannedWords.check(details.title(), details.description());
         return listings.save(new Listing(vendor.id(), details, clock.instant()));
     }
 
@@ -83,7 +90,9 @@ public class ListingService implements Catalog {
     @Transactional
     public Listing edit(UUID userId, UUID listingId, Function<UUID, Listing.Details> details) {
         Listing listing = owned(userId, listingId);
-        listing.edit(details.apply(listing.categoryId()), clock.instant());
+        Listing.Details changed = details.apply(listing.categoryId());
+        bannedWords.check(changed.title(), changed.description());
+        listing.edit(changed, clock.instant());
         return listing;
     }
 
@@ -104,6 +113,7 @@ public class ListingService implements Catalog {
         if (listing.images().isEmpty()) {
             throw KovaException.unprocessable("PHOTO_REQUIRED", "Add at least one photo.");
         }
+        bannedWords.check(listing.title(), listing.description()); // a word may have been banned since
         guard(() -> listing.publish(clock.instant()));
         return listing;
     }
@@ -155,7 +165,8 @@ public class ListingService implements Catalog {
             storage.delete(key);
             throw e;
         }
-        guard(() -> listing.addImage(key, stored.contentType(), stored.size(), clock.instant()));
+        ListingImage image = guard(() -> listing.addImage(key, stored.contentType(), stored.size(), clock.instant()));
+        outbox.publish(CatalogEvents.PHOTO_ADDED, Map.of("imageId", image.id(), "objectKey", key));
         return listing;
     }
 
@@ -165,6 +176,7 @@ public class ListingService implements Catalog {
         ListingImage removed = guard(() -> listing.removeImage(imageId, clock.instant()));
         try {
             storage.delete(removed.objectKey());
+            storage.delete(ListingImage.thumbKeyFor(removed.objectKey())); // even if not noted yet
         } catch (RuntimeException e) {
             log.warn("Could not delete photo {} from storage: {}", removed.objectKey(), e.getMessage());
         }
@@ -214,6 +226,11 @@ public class ListingService implements Catalog {
         return storage.publicUrl(image.objectKey());
     }
 
+    /** The small version for cards and lists; the full photo until the worker has made it. */
+    public String thumbUrl(ListingImage image) {
+        return storage.publicUrl(image.thumbKey() == null ? image.objectKey() : image.thumbKey());
+    }
+
     public Optional<VendorSummary> vendor(UUID vendorId) {
         return vendors.find(vendorId);
     }
@@ -223,8 +240,19 @@ public class ListingService implements Catalog {
     @Override
     @Transactional(readOnly = true)
     public Optional<ListingSnapshot> find(UUID listingId) {
-        return listings.findById(listingId).map(l -> new ListingSnapshot(l.id(), l.vendorId(), l.title(), l.price(),
-                l.deliveryDays(), l.images().isEmpty() ? null : imageUrl(l.images().getFirst())));
+        return listings.findById(listingId).map(this::snapshot);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Map<UUID, ListingSnapshot> findAll(Collection<UUID> listingIds) {
+        return listings.findByIdIn(listingIds).stream().collect(Collectors.toMap(Listing::id, this::snapshot, (a, b) -> a));
+    }
+
+    private ListingSnapshot snapshot(Listing l) {
+        return new ListingSnapshot(l.id(), l.vendorId(), l.title(), l.price(), l.deliveryDays(),
+                l.images().isEmpty() ? null : thumbUrl(l.images().getFirst()),
+                l.status() == ListingStatus.ACTIVE ? l.stock() : 0);
     }
 
     @Override
@@ -241,7 +269,7 @@ public class ListingService implements Catalog {
     @Transactional(readOnly = true)
     public Map<UUID, String> coverImages(Collection<UUID> listingIds) {
         return listings.findByIdIn(listingIds).stream().filter(l -> !l.images().isEmpty())
-                .collect(Collectors.toMap(Listing::id, l -> imageUrl(l.images().getFirst()), (a, b) -> a));
+                .collect(Collectors.toMap(Listing::id, l -> thumbUrl(l.images().getFirst()), (a, b) -> a));
     }
 
     // ---- helpers ----------------------------------------------------------------------------------
@@ -271,7 +299,7 @@ public class ListingService implements Catalog {
         return "listings/" + listingId + "/";
     }
 
-    private static KovaException notFound() {
+    static KovaException notFound() {
         return KovaException.notFound("LISTING_NOT_FOUND", "That listing does not exist.");
     }
 

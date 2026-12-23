@@ -74,6 +74,7 @@ Buyer places order → pays via Paystack → money held in escrow (ledger)
 | KYC | `KycProvider` interface: **EaseID, Dojah, Prembly** (trial all three) |
 | Email / SMS | **Resend or Brevo** (`EmailSender`) / SMS **later** (Termii, see §24) |
 | Object storage | **Cloudflare R2** (S3 API), used locally too (owner's `kova` bucket; keys in `backend/.env`). Listing photos only |
+| Thumbnails | **Thumbnailator** + **TwelveMonkeys** ImageIO plugins (WebP, camera JPEGs), worker only |
 | PDF | **OpenPDF** from HTML templates |
 | Templates | **Thymeleaf** (emails and PDFs only) |
 | API docs | **springdoc-openapi**, whose spec generates frontend TypeScript types |
@@ -167,7 +168,7 @@ com.kova
  ├─ notifications  email, SMS, in-app, PDF receipts
  ├─ admin          admin endpoints, audit log, moderation
  ├─ marketplace    categories, search, storefronts, cart        (Phase 3)
- ├─ reviews        reviews, trust score, badges                 (Phase 4)
+ ├─ reviews        reviews, trust score, badge, reports about people
  └─ chat           conversations, messages, WebSocket           (Phase 5)
 ```
 
@@ -271,6 +272,7 @@ Orders carry their own deadline columns. **Sweeper jobs** pick up due rows with 
 | Reminders | every 15 min | Vendor: "ship soon". Buyer: on the expected delivery date "Got it? Confirm or report"; 4h before the check window ends "Accept or report a problem" |
 | Stuck withdrawals/refunds | every 10 min | Pending too long → query Paystack for the real status |
 | Reconciliation | daily 02:00 | Ledger vs Paystack transactions/transfers + ledger invariants → alert on mismatch |
+| Trust recount | daily 03:30 | Recount every seller's trust record, so orders older than 12 months stop counting (§16) |
 | Cleanup | daily 03:00 | Refresh tokens expired > 1 day, `processed_messages` > 30 days, sent outbox rows > 7 days (OTPs expire by themselves in Redis) |
 | Backup copy | weekly | `pg_dump` → R2 (extra copy beyond Neon's backups). **Deferred to Phase 5** with deployment: there is no production database yet |
 
@@ -288,7 +290,7 @@ Orders carry their own deadline columns. **Sweeper jobs** pick up due rows with 
 ### 8.1 User model
 ```
 users ──┬── vendor_profiles   store name, full name, phone, KYC status, tier, bank + Paystack recipient_code
-        └── buyer_profiles    display name, default address (built from email data at first login)
+        └── buyer_profiles    display name (built from email data at first login) + saved_addresses
 roles: BUYER, VENDOR, ADMIN  (a user can hold several)
 ```
 
@@ -330,7 +332,14 @@ roles: BUYER, VENDOR, ADMIN  (a user can hold several)
 | `GET/POST/PATCH /vendor/profile` | VENDOR | store name + legal name (locked once KYC is submitted) |
 | `POST /vendor/kyc` | VENDOR | BVN + date of birth → `PENDING` (age ≥ 18) |
 | `POST /vendor/bank-account` | VENDOR | payout account (needs KYC `VERIFIED`); name must match |
+| `POST /vendor/bank-account/change-code` · `POST/DELETE /vendor/bank-account/change` | VENDOR | change the payout account (below) |
+| `GET /admin/payout-changes` · `/{id}/approve` · `/{id}/reject` | ADMIN | review those changes |
+| `PATCH /me` · `/me/addresses` (GET, POST, PUT, DELETE, `/{id}/default`) | signed in | display name; saved delivery addresses |
 | `GET /admin/audit-log` | ADMIN | newest first, cursor pagination, filter by target |
+
+**Changing a payout account (Phase 3, 2026-12-23), migration `V21__vendor_payout_changes.sql`:** new account + emailed code → the account's name must match the verified name (checked before the code is used up, so a typo doesn't cost a code) → an admin approves or declines with a reason. One open request per seller; the seller can cancel it. Withdrawals keep going to the **old account until approval**. The seller is emailed at every step, so a thief with the session can't do it quietly. Web: `/seller/settings`, `/admin/payout-changes`.
+
+**Saved addresses (Phase 3, 2026-12-23), migration `V20__identity_saved_addresses.sql`:** up to 10 per person, always exactly one default; checkout starts with it. An order copies the address, so editing one later never changes an order.
 
 **Security pieces**
 
@@ -367,7 +376,7 @@ sequenceDiagram
 ```
 
 - Provider down → `KycProviderUnavailableException` → retries 10s/1m/5m → DLQ; status stays `PENDING`.
-- Bank account: resolved and matched **in the request** (`NameMatcher`: first and last name as whole words, any order, accents/case ignored), then a transfer recipient is created. A verified account cannot be changed yet (`BANK_ACCOUNT_SET`); changing it needs OTP + review, added with withdrawals (Phase 2).
+- Bank account: resolved and matched **in the request** (`NameMatcher`: first and last name as whole words, any order, accents/case ignored), then a transfer recipient is created. A verified account changes only through a reviewed request (§8, V21).
 - Providers are interfaces chosen by config (ADR 0006). The simulators **accept any 11-digit BVN and any 10-digit account number** (account name = the vendor's own name), so made-up numbers work while testing (owner decision 2026-12-16). With `kova.kyc.simulated-failures` / `kova.banking.simulated-failures` = `true` (only in `application-test.yml`) the last digit decides instead:
 
 | Simulator | `…0` | `…9` | `…8` | other |
@@ -381,7 +390,14 @@ sequenceDiagram
 
 ### 9.1 Ordering
 - **Phase 2:** "Buy now", meaning 1 listing and 1 order.
-- **Phase 3:** cart. One payment (a `checkout`) creates **one order per vendor**. Each order has its own escrow.
+- **Phase 3 (built 2026-12-23, ADR 0010):** cart. One payment (a `checkout`) creates **one order per vendor**. Each order has its own escrow, service fee, delivery and disputes.
+  - **Cart:** `cart_items` holds only listing ids and quantities (≤ 30 lines, 1 to 10 each), per signed-in user, so it follows them between devices. Prices and stock are always read live; **nothing is reserved until checkout**. `GET /api/v1/cart` groups lines by seller and says what's wrong (sold out, seller limits).
+  - **Checkout:** `POST /api/v1/cart/checkout` with the address and the `totalKobo` the buyer was shown; a different total → `CART_CHANGED`. All orders are placed or none.
+  - `orders.checkout_id` is the **Paystack reference**, shared by the orders of one payment (the order's own id for *Buy now* and one-seller carts). `order_items` holds the lines; `orders` keeps a summary title ("Jacket + 2 more").
+  - Paystack's one fee is split across the orders by total, to the exact kobo (`domain.Split`).
+  - Before payment, cancelling or expiry closes the **whole** checkout. After payment each order lives alone: its cancel or refund is a **partial refund** of the one Paystack payment (checked in test mode 2026-12-23), marked with the order number so it is never sent twice.
+  - Wrong amount received → every order of the checkout is held, and one admin decision refunds all of it.
+  - `GET /api/v1/checkouts/{id}`, `POST …/pay`, `POST …/verify-payment`.
 - **Stock reservation** on order placement, using an atomic update:
   `UPDATE listings SET stock = stock - :q WHERE id = :id AND stock >= :q` (0 rows → out of stock).
   Stock is returned on expiry or cancel before shipping. It is **not** auto-restocked after shipping.
@@ -434,7 +450,7 @@ stateDiagram-v2
 - Placing an order: rate limit `checkout`, can't buy your own listing (`OWN_LISTING`), new-seller limits (§11.2) under a per-vendor advisory lock, stock reserved atomically, delivery address required. `ship_by` counts from **payment**, not order time.
 - Payment: `POST /orders/{id}/checkout` → Paystack initialize (reference = order ref, amount = server quote). `charge.success` webhook **and** the return page's `verify-payment` both call Verify Transaction; whichever comes first marks `PAID` (the other is a no-op). Amount ≠ quote → `payment_flag = AMOUNT_MISMATCH`, admin queue (`/admin/orders/held-payments`), refunded from there.
 - Refunds (`RefundService`): order → `REFUNDING`, event `order.refund-requested`, worker calls Paystack Refund (idempotent: checks existing refunds first), `refund.processed` webhook or the stuck-refund job's status check → ledger refund entry + `REFUNDED`. A failed refund → `REFUND_FAILED` alert, admin can retry.
-- Who refunds what (§11.3): buyer/seller cancel and missed ship date → full amount minus Paystack's fee; dispute lost by the seller → price only.
+- Who refunds what (§11.3): buyer or seller cancel, and a dispute lost by the seller → price only; missed ship date, or a late payment with no stock left → full amount minus Paystack's fee.
 - APIs: `/api/v1/orders` (buyer: quote, place, list, get, checkout, verify-payment, cancel, confirm), `/api/v1/vendor/orders` (seller: list, summary, ship, cancel), `/api/v1/admin/orders` (list by status, one order with the buyer's email + Paystack fee + history, held payments, refund held payment, retry refund). **Paged and searched in the database** (owner, 2026-12-18: no "newest 200" cap): `orders.application.OrderLists` + `infrastructure.OrderSearch`, 50 a page (≤ 100), newest first by `(created_at, id)` cursor; `q` matches order number, item title and delivery name (`ILIKE`, trigram indexes, `V15__orders_paging_search.sql`), plus for admins a buyer's exact email (`UserDirectory.findByEmail`) and part of a store name (`VendorDirectory.idsByStoreName`). Same for `GET /api/v1/vendor/orders` (own orders; no email or store search). The buyer list stays one page of 100 for now. Web: `/admin/orders` and `/seller/orders` share `OrderBrowser` (server search, status tabs, Load more) and `/admin/orders/[id]` (money, people, delivery, history), added 2026-12-18 after the owner couldn't find an order in admin. The seller sees the delivery address only after payment.
 
 ### 9.4 Delivery confirmation (Phase 3, owner decision 2026-12-18) · built
@@ -555,11 +571,11 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 
 | Area | Decision |
 |---|---|
-| Checkout | Server calculates the amount and initializes the transaction. **Reference = order/checkout ID** (retry-safe). Channels: bank transfer (primary), card, USSD |
+| Checkout | Server calculates the amount and initializes the transaction. **Reference = checkout ID** (`orders.checkout_id`, §9.1; retry-safe). Channels: bank transfer (primary), card, USSD |
 | Confirmation | **Never trust the redirect.** `PAID` only after webhook `charge.success` **+** the Verify Transaction API |
 | Webhooks | Verify `x-paystack-signature` (HMAC-SHA512 with secret key) → insert raw event (unique event ID) → 200 → worker processes. Events: `charge.success`, `transfer.success`, `transfer.failed`, `transfer.reversed`, `refund.processed`, `refund.failed` |
 | Transfers | Recipient created at bank verification. `POST /transfer` with reference = withdrawal ID. Stuck job uses Verify Transfer |
-| Refunds | Refund API on the original transaction (price only), confirmed by webhook |
+| Refunds | Refund API on the original transaction (all or part of it, §9.1), confirmed by webhook |
 | Bank check | Resolve Account Number API, name must match BVN |
 | Client | `RestClient`, connect/read timeouts, Resilience4j retry **only on safe/idempotent calls**, circuit breaker |
 | Config | Test keys locally. Live keys only in prod env. **Check settlement settings** so funds stay in the Paystack balance for transfers |
@@ -579,7 +595,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - The order goes to `DISPUTED` and auto-release is paused. The **vendor has 48h** to respond (text + images).
 - **Admin decides: full release or full refund.** Target resolution: **72h**. Decision and reason are audit-logged.
 - Returns are not tracked in v1.
-- Buyers with many lost disputes, and vendors with many lost disputes, are flagged for review.
+- Buyers with many lost disputes, and vendors with many lost disputes, are flagged for review: the **3rd lost dispute in 12 months** puts them in the admin *People* queue (§16).
 
 **Implemented (Phase 2), `com.kova.disputes`:** migration `V11__disputes.sql` (`disputes`, one per order; `dispute_evidence`).
 - Buyer: `POST /api/v1/disputes/photos/uploads` (presigned R2 upload under `disputes/<orderId>/`), `POST /api/v1/disputes` (reason, note, photo keys) → `Orders.openDispute` (order → `DISPUTED`, release paused). `GET /api/v1/orders/{id}/dispute`.
@@ -614,14 +630,14 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 |---|---|
 | Listing | title, description, price, stock, category, condition, delivery window (days), state/city, ≤ 6 images. Status: `DRAFT / ACTIVE / PAUSED / SOLD_OUT / REMOVED` |
 | Categories | Admin-managed tree, **two levels** (category → subcategory). **Done** (Phase 3, V16) |
-| Images | Presigned upload URLs to R2. Worker makes thumbnails. Max size and type checked |
+| Images | Presigned upload URLs to R2. Worker makes thumbnails. Max size and type checked. **Done** (Phase 3, V18) |
 | Search | Postgres full-text (`tsvector`, GIN) + `pg_trgm` for typos. Filters: price, category, location. **Done early in Phase 2**, cursor "Load more" everywhere (`shared.web.Cursor`) |
-| Storefront | Public vendor page: listings, completed order count, rating (Phase 4) |
-| Moderation | Report listing → admin review → remove. Banned-words list on create/update |
-| Cart | One payment → one order per vendor |
-| Buyer profile | Name, addresses, order history |
+| Storefront | Public vendor page: listings, completed order count. **Done** (Phase 3). Rating, badge and reviews: §16 |
+| Moderation | Report listing → admin review → remove. Banned-words list on create/update. **Done** (Phase 3, V18) |
+| Cart | One payment → one order per vendor. **Done** (Phase 3, V19, §9.1) |
+| Buyer profile | Name, addresses, order history. **Done** (Phase 3, V20, §8) |
 
-**Implemented early (Phase 2), `com.kova.catalog`:** migration `V6__catalog_listings.sql` (`listings`, `listing_images`). No categories, search or thumbnails yet (Phase 3).
+**Implemented early (Phase 2), `com.kova.catalog`:** migration `V6__catalog_listings.sql` (`listings`, `listing_images`). Categories, search and thumbnails came later (below).
 - Seller (`/api/v1/vendor/listings`): create as draft, edit, add up to 6 photos, set cover, publish, pause, delete. **Publish needs** a verified seller (`KYC_REQUIRED`), a payout account (`PAYOUT_ACCOUNT_REQUIRED`) and at least one photo (`PHOTO_REQUIRED`).
 - Photos: `POST …/{id}/photos/uploads` returns a presigned R2 `PUT` URL (10 min, key `listings/<id>/<uuid>.<ext>`); the browser uploads straight to R2; `POST …/{id}/photos` with the key, after which the server `HEAD`s the object and checks type (jpeg/png/webp) and size (≤ 5 MB). Served from the bucket's public URL.
 - Public (`/api/v1/listings`): newest first with a cursor (`publishedAt|id`, base64url), and one listing (drafts only to their owner). Everyone, sellers included, can browse and buy; you can't buy your own listing.
@@ -644,14 +660,48 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - Admin (`/api/v1/admin/categories`): tree with listing counts + allowed icon keys, create, update (name, icon, hidden), move up/down, delete. Every change goes to the audit log (`catalog.category-*`).
 - Web: home tiles and the search category bar come from the API (a second row of subcategory chips when one is open, with counts); breadcrumb Category › Subcategory on listings; the listing form groups subcategories under their category; `/admin/categories` screen.
 
+**Moderation (Phase 3, 2026-12-23):** migration `V18__catalog_moderation_thumbnails.sql` (`listing_reports`, `banned_words`, `listings.taken_down_at/_reason`, `listing_images.thumb_key`).
+- **Report:** `POST /api/v1/listings/{id}/reports` (signed in; reason `SCAM | PROHIBITED | FAKE | MISLEADING | OFFENSIVE | OTHER` + note). One open report per person per listing (partial unique index; repeating is a no-op), 10 an hour per user, not on your own listing (`OWN_LISTING`). Reports **never hide a listing by themselves**, so nobody can knock out a competitor. Reporters aren't shown to the seller or in the admin screen.
+- **Admin** (`/api/v1/admin/moderation`): queue of reported listings (longest-waiting first) and removed ones; **take down** with a reason (status `REMOVED` + `taken_down_*`, open reports become `UPHELD`), **restore** (comes back `PAUSED`, or `DRAFT` if never published; the seller publishes it), **dismiss** (reports become `DISMISSED`). All audited (`catalog.listing-taken-down`, `catalog.listing-restored`, `catalog.reports-dismissed`, `catalog.banned-word-*`). Orders already placed carry on.
+- The seller gets a bell notification and an email (`listing.taken-down`, `listing.restored` events). A seller's own delete is also `REMOVED` but has no `taken_down_at`, and can't be restored.
+- **Banned words:** admin-managed; 27 seeded. Whole words, ignoring case, accents and punctuation; checked on create, edit and publish (`BANNED_WORDS`, names the phrase). Adding a word doesn't touch listings already live. Look-alike spellings ("c0caine") are not caught: that is what reports are for.
+- Web: *Report this listing* on the listing page, `/admin/moderation`, a tile on the admin home.
+
+**Thumbnails (Phase 3, 2026-12-23):** attaching a photo publishes `listing.photo-added`; the worker (`catalog.thumbnails` queue, one at a time) makes a JPEG at most 640 px on the longer side: turned upright (EXIF), on white if transparent, no metadata. Stored next to the original as `<name>_thumb.jpg`; the key is saved in `listing_images.thumb_key` (written by SQL only, never by the entity).
+- API photos carry `url` and `thumbUrl`; `coverUrl` is the thumbnail. Until it exists both are the full photo, so nothing waits for the worker. Photos over 50 megapixels or unreadable keep the full photo (logged, not retried); storage errors are retried.
+- V18 queued a job for every photo that already existed. Removing a photo deletes both files.
+
+**Storefronts (Phase 3, 2026-12-23):** `GET /api/v1/stores/{id}` (public: name, completed orders, live listings, on Kova since; never the legal name or contacts) and `GET /api/v1/listings/search?store={id}`. Web: `/stores/[id]`, server-rendered, with search inside the store and sorting; linked from the listing page, the cart and the seller's settings.
+
 ---
 
 ## 16. Trust layer (Phase 4)
 
 - **Reviews** only from `COMPLETED` orders, one per order.
 - **Trust score** per vendor, computed by the worker from completed orders, dispute rate, on-time shipping and ratings.
-- **Verified badge** for KYC-verified vendors with a strong track record.
+- **Verified badge** for KYC-verified vendors with a strong track record. Shown as **"Trusted seller"**, because every store already says "Verified seller" (identity checked).
 - Shown on listings and storefronts.
+
+**Implemented (Phase 4, 2026-12-23), `com.kova.reviews`:** migrations `V22__identity_suspensions.sql`, `V23__reviews_trust.sql` (`reviews`, `vendor_trust`, `user_reports`).
+
+**Reviews**
+- `GET/PUT /api/v1/orders/{id}/review` (buyer writes; seller can read), 1 to 5 stars + comment ≤ 1000. No deadline to write one; it can be changed for **14 days** after posting (`REVIEW_LOCKED`). Shown with first name and an initial ("Tunde B."), copied when written.
+- Seller replies **once**: `POST /vendor/reviews/{id}/reply`. The seller gets a bell notification for a new review, the buyer for a reply.
+- Public: `GET /stores/{id}/reviews` (cursor), `GET /stores/{id}/trust` (average, stars, badge, on-time percent once 5 orders were due).
+- An admin can hide a review and show it again (`/admin/reviews/{id}/hide|show`, audited). Hidden = not shown, not counted, not editable.
+
+**Trust score (0 to 100, last 12 months), `domain.TrustScore`**
+- Reviews 40 + disputes 30 + shipped on time 20 + volume 10. The review average starts from five neutral 4-star reviews, so one bad review can't sink a small seller. Dispute points fall to 0 at a 10% loss rate. On time = shipped by `ship_by`; paid orders the seller cancelled or never shipped count as late; a buyer's cancellation doesn't.
+- No score before 5 completed orders. The number is **private** (the seller, `GET /vendor/trust`); the public sees stars, on-time percent and the badge.
+- **Badge:** score ≥ 80, 10+ completed orders, 3+ reviews averaging ≥ 4, ≥ 90% on time, ≤ 5% disputes lost. Lost again when it stops being true. Earning it sends an email.
+- Worker queue `reviews.trust` recounts a seller **from scratch** on shipped, completed, refund, dispute-resolved and review events, plus nightly at 03:30. One recount per seller at a time (advisory lock).
+
+**Reports about people**
+- `POST /api/v1/reports` with `context` `STORE | ORDER | REVIEW` + id; Kova works out who it is about (on an order: the other side). Reasons `SCAM | OFF_KOVA_PAYMENT | FAKE_ITEMS | ABUSE | OTHER`. One open report per reporter, person and place; 10 an hour. As with listings, a report never does anything by itself.
+- Kova files `LOST_DISPUTES` itself (§13).
+- Admin `/api/v1/admin/people`: reported and suspended people with their history and lost disputes. **Close** (upheld or nothing wrong) or **suspend** with a reason.
+- **Suspension** (`identity.api.AccountSuspensions`, `users.status = DISABLED`): signed out everywhere, no sign-in, store page gone, listings paused by the worker, reason emailed. Paid orders carry on by the usual rules (ship deadline, auto-release, refunds). Reinstating leaves listings paused. Not for admins. An access token already issued works for up to 15 minutes, but can't publish.
+- Web: reviews and badge on `/stores/[id]` and the listing page, review form and reply on the order page, *Your reputation* on `/seller`, *Report this seller / buyer / review*, `/admin/people`.
 
 ---
 
@@ -673,7 +723,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | Data | **TanStack Query** |
 | API types | springdoc → OpenAPI spec → **generated TypeScript types/client**. A backend contract change breaks the frontend build, not production |
 | Auth | **BFF pattern:** Next.js route handlers hold the refresh token in an httpOnly, Secure, SameSite cookie. The access token lives in memory only |
-| PWA | Installable, offline shell, app-like on Android |
+| PWA | Installable + offline page only (owner, 2026-12-18). `app/manifest.ts`, icons in `public/icons` (made by `scripts/make-icons.mjs`), `public/sw.js`: stores nothing but `offline.html` and shows it when a page can't load. Registered in production builds only; after changing `offline.html`, raise the number in `sw.js` |
 | Hosting | **Vercel** (free tier) |
 | Later | React Native (Expo) app once the web version proves itself |
 
@@ -691,7 +741,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | Area | Pages |
 |---|---|
 | Public | **Marketplace home (owner request 2026-12-17: "an actual marketplace, listings should matter more")**: forest hero with a big search box, then the brand line and three trust chips; a card of 12 category tiles with live counts overlapping the hero; **Just listed** grid; a shelf for each of the 3 busiest categories. The explainer (how it works, selling) lives in the footer. Header: logo, search box (not on `/` and `/search`, which have their own), Orders, bell, Account, and *Sell* / *My store*. `/search?q=&category=&condition=&state=&minPriceKobo=&maxPriceKobo=&sort=&page=` server-rendered, category chips, filter row (sort, condition, state, price), pages. Listing page: breadcrumb and *More in <category>*. The first page of **Just listed** is 20 cards rendered on the server (`lib/server/public-api.ts`, no cache, so new listings show at once), more with *Show more* (cursor, TanStack `useInfiniteQuery`). `/listings/[id]` server-rendered for sharing and SEO; a draft or paused listing falls back to a signed-in fetch so its seller can still open it. Buy box: quantity, live quote, *Buy now*; the seller sees *Manage listing* instead |
-| Buying | `/checkout/[listingId]?qty=` delivery address (remembered on the device), then Paystack. Paystack returns to `/orders/[id]?checkout=done`, which calls `verify-payment` and polls until paid. `/orders`, `/orders/[id]` (timeline, cancel, *I got it*, *Report a problem* with photos, dispute outcome), `/orders/[id]/receipt` (PDF fetched with the session and shown from memory) |
+| Buying | `/checkout/[listingId]?qty=` a saved address or a new one, then Paystack. `/cart` (by seller; count in the header) → `/checkout` pays for all of it → `/checkouts/[id]` when it made several orders. Paystack returns to `/orders/[id]?checkout=done`, which calls `verify-payment` and polls until paid. `/orders`, `/orders/[id]` (timeline, cancel, *I got it*, *Report a problem* with photos, dispute outcome), `/orders/[id]/receipt` (PDF fetched with the session and shown from memory) |
 | Seller (`/seller`) | Overview (wallet, to ship, 30-day sales, setup reminder), Listings (filter by status, create, edit, photos straight to R2, cover, publish / pause / delete), Orders (by stage; ship with tracking note, cancel), Wallet (balances, withdraw: amount → emailed code → confirm with a fresh `Idempotency-Key`; withdrawals; statement), Disputes (respond with photos), Settings |
 | Admin (`/admin`) | Today (counts), Withdrawals (approve / decline), Disputes (both sides' notes and photos, past losses, refund or release with a reason), Payments (held payments, failed refunds), Reconciliation (runs + *check today so far*) |
 | Everywhere | Header: Orders, Seller / Admin by role, **bell** (unread count every 30 s; opening it marks all read), Account. Sign-in returns to `?next=` (same-site paths only) |
@@ -699,7 +749,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - Role checks sit in each page (`components/gates.tsx`), not in the layouts, so Next's instant-navigation check can render the page segment. The API enforces the same rules.
 - Photos use a plain `<img>` (`components/market/photo.tsx`): they come from the bucket's CDN at upload size.
 - Amounts are kobo in the API and shown with `naira()` (`lib/format.ts`); dates in Lagos time.
-| Screens | `/` · `/login` (buyer code) · `/vendor/signup` · `/vendor/login` · `/vendor/onboarding` (store → BVN → payout account) · `/account` (become a seller) · `/admin/login` |
+| Screens | `/` · `/login` (buyer code) · `/vendor/signup` · `/vendor/login` · `/vendor/onboarding` (store → BVN → payout account) · `/account` (name, addresses, become a seller) · `/admin/login` |
 
 Screens: public home/search/listing/storefront · buyer orders/disputes · vendor onboarding/KYC, listings, orders, wallet/withdrawals · admin disputes/withdrawals/moderation/audit/DLQ.
 
@@ -852,8 +902,8 @@ Owner decisions (2026-12-17): Paystack **test mode** (real API, keys in env); li
 - Frontend: listing page, checkout, buyer orders, seller dashboard (overview, listings, orders, wallet, settings), admin disputes/withdrawals
 
 
-### Phase 3: Marketplace (in progress)
-Done: category tree, delivery confirmation (2026-12-18).
+### Phase 3: Marketplace (built, waiting for the owner's browser test)
+Done: category tree, delivery confirmation (2026-12-18); moderation, photo thumbnails, storefronts, saved addresses, cart, payout account change, installable app (2026-12-23).
 Owner decisions (2026-12-18): categories are a **two-level** admin-managed tree (category → subcategory; the 12 fixed ones become the top level); a multi-seller cart charges the service fee **per seller order**, exactly as if each were bought alone; **payout account change** is built in this phase (email code + admin review + security email); PWA = **installable + offline page** only. Already done early: search with filters and Load more (§15), SSR public pages.
 - Categories, thumbnails, moderation
 - Search (full-text + trigram, filters, cursor pagination), on the home page alongside the newest listings
@@ -862,8 +912,8 @@ Owner decisions (2026-12-18): categories are a **two-level** admin-managed tree 
 - Payout account change (email code + admin review + security email)
 - SSR public pages, PWA
 
-### Phase 4: Trust
-- Reviews, trust score, verified badge, reports
+### Phase 4: Trust (built, waiting for the owner's browser test)
+Done 2026-12-23 (§16): reviews with replies, trust score, Trusted seller badge, reports about people, account suspension. Defaults chosen while building (weights, badge thresholds, 14-day edit window, private score, 3 lost disputes) are the owner's to change.
 
 ### Phase 5: Chat
 - WebSocket/STOMP chat, off-app contact detection and flagging
@@ -879,7 +929,7 @@ Owner decisions (2026-12-18): categories are a **two-level** admin-managed tree 
 - **Object storage:** R2 is used directly in development (owner decision 2026-12-17), so no local S3 stand-in is needed. Before launch use a **separate production bucket** and keys.
 - **Real providers** (ADR 0006): pick and wire the KYC provider (`kova.kyc.provider`), Paystack for bank list / account resolve / transfer recipients (`kova.banking.provider`, with the Phase 2 Paystack client). Simulators must be off in prod.
 - **Client IP behind the BFF:** with Next.js (Vercel) in front, Spring sees the Vercel server's IP, so per-IP rate limits would lump users together. Before launch: forward the real client IP from the BFF and trust it only from known proxies (Caddy `trusted_proxies`).
-- **Changing a payout account:** still blocked; needs OTP + admin review. Not built in Phase 2; plan it with Phase 3.
+- **Several partial refunds on one payment** (a cart where more than one seller's order is refunded) worked in Paystack **test mode** on 2026-12-23, but their public docs don't promise it. Ask Paystack support to confirm for live.
 - **SMS (owner decision 2026-12-16: later):** Termii + sender ID approval, `SmsSender`, phone verification by code, phone + password sign-in, SMS alerts. Phones are stored unverified until then (`users.phone_verified_at` stays null); when SMS ships, existing users are asked to verify. A phone is unique only once verified (partial index), so unverified numbers can repeat.
 - **Refresh token cleanup:** done, daily cleanup job (§7).
 - **Paystack webhook URL:** set `https://<api host>/api/v1/payments/paystack/webhook` in the Paystack dashboard once deployed (localhost can't receive it; the return page's verify call covers local testing).

@@ -58,6 +58,8 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - [Password reset without leaking accounts](#password-reset-without-leaking-accounts)
 - [Retries and side effects: once per recipient](#retries-and-side-effects-once-per-recipient)
 - [Keyset pagination: "Load more" without limits](#keyset-pagination-load-more-without-limits)
+- [Background image processing](#background-image-processing)
+- [Moderation: people decide, software helps](#moderation-people-decide-software-helps)
 
 ---
 
@@ -325,3 +327,54 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** each paid order gets a 6-digit code, encrypted in the database with the order id bound in, and compared in constant time. The seller gets a rider link with 256 random bits in it; only its SHA-256 hash is stored, so a database leak can't recreate links, and the link is shown once. The link alone can't mark delivery: it also needs the buyer's code. Guessing is stopped by 5 wrong codes per order (then locked; the buyer gets a security email) and a per-IP rate limit. A wrong attempt must still be saved even though the request fails, so that transaction is set not to roll back on that error. The link dies once the order is delivered or a new one is made.
 - **Keywords to research:** `capability URL`, `bearer token`, `hash tokens at rest`, `constant-time comparison / timing attack`, `brute force and lockout`, `rate limiting`, `AES-GCM associated data`, `@Transactional noRollbackFor`, `proof of delivery (POD)`
 - **Interview angle:** "Six digits is only a million guesses, so the code is never enough on its own: it's paired with an unguessable link, a per-order lockout and per-IP rate limits. And I store only a hash of the link token, like a password."
+
+### Background image processing
+- **What it is:** slow work (shrinking a photo) is moved out of the request into a worker that does it a moment later. The page works without it and simply gets better once it's done (*graceful degradation*).
+- **How Kova uses it:** attaching a photo saves the row and an outbox event in one transaction. The worker downloads the photo, shrinks it to 640 px and uploads `<name>_thumb.jpg`. The name comes from the original's name, so doing the job twice gives the same result (*idempotent*). Until then `thumbUrl` is the full photo. Photos from before the feature got theirs because the migration inserted one event per row (a *backfill*). Two dangers are handled: a tiny file that unpacks into a gigantic picture (a *decompression bomb*; the size is read before decoding, and photos are done one at a time), and phone photos stored sideways with a "rotate me" note (EXIF). A broken file is logged and skipped, but a storage error is thrown so the message is retried. The database column is mapped read-only in JPA, so a seller saving an old copy of the listing can't erase what the worker just wrote (a *lost update*).
+- **Keywords to research:** `background jobs`, `idempotency`, `backfill`, `decompression bomb`, `EXIF orientation`, `lost update problem`, `Java ImageIO SPI / ServiceLoader`, `transient vs permanent errors`, `Cache-Control immutable`
+- **Interview angle:** "The user never waits for the thumbnail: the full photo is the fallback. I separate errors worth retrying (storage down) from ones that aren't (corrupt file), otherwise a bad upload loops forever."
+
+### Moderation: people decide, software helps
+- **What it is:** marketplaces mix automatic checks (cheap, dumb, instant) with human review (slow, fair). The design question is what each one is allowed to do.
+- **How Kova uses it:** banned words block a listing before it's saved. Text is *normalised* first (lower case, no accents, punctuation to spaces) and matched on whole words, because matching parts of words blocks innocent text (the *Scunthorpe problem*). Reports only fill a queue; they never hide anything, or rivals would report each other off the site. One open report per person is enforced by a **partial unique index** (`UNIQUE … WHERE status = 'OPEN'`) with `ON CONFLICT DO NOTHING`, so double clicks and races are harmless. A removal is a status with a reason, not a delete: orders keep working, it can be undone, and the audit log says who did it.
+- **Keywords to research:** `content moderation`, `Scunthorpe problem`, `Unicode normalization NFKD`, `partial unique index`, `ON CONFLICT DO NOTHING`, `soft delete`, `audit trail`, `report abuse / brigading`
+- **Interview angle:** "Reports are a signal, not an action. If enough reports auto-hid a listing, reporting would become a weapon; so they only order the review queue."
+
+### One payment, many orders
+- **What it is:** a cart is paid once, but each seller's part has its own life. The design question is where to split: before payment, after it, or never.
+- **How Kova uses it:** checkout creates one order per seller in one transaction (all or nothing) and they share a `checkout_id`, which is also Paystack's reference. Before payment they act as a group; after it each one ships, completes or refunds alone. Paystack charges one fee, so it's divided by order size using the *largest remainder method*: round everything down, then hand the leftover kobo to the biggest fractions, so the parts always add up. Prices are read live, and the buyer sends back the total they saw: if it changed, the server refuses (*optimistic check*).
+- **Keywords to research:** `order splitting in marketplaces`, `all-or-nothing transaction`, `largest remainder method`, `penny allocation`, `optimistic concurrency`, `lock ordering / deadlock`, `partial refund idempotency`, `snapshotting (order lines vs live product)`
+- **Interview angle:** "I kept the order as the unit of fulfilment and added only a shared payment reference. That way escrow, disputes and payouts didn't need to know carts exist."
+
+### Changing where money goes
+- **What it is:** swapping a payout account is what a thief does after taking over an account, so it gets more checks than normal edits (*step-up authentication* plus *human review*).
+- **How Kova uses it:** the seller confirms with an emailed code, the new account's name must match the verified identity, an admin approves, and the old account stays in use until then. Emails go out at each step so the real owner notices. Checks run in an order that is kind to honest people: the name is checked before the code is used up.
+- **Keywords to research:** `account takeover`, `step-up authentication`, `maker-checker / four-eyes principle`, `out-of-band notification`, `cooling-off period`
+- **Interview angle:** "Assume the session is stolen: what still stops the money? A second channel, a name match and a person."
+
+### Installable web app and service workers
+- **What it is:** a *manifest* tells phones the site's name, icon and colours so it can sit on the home screen. A *service worker* is a small script between the page and the network that can answer when there is no connection.
+- **How Kova uses it:** the worker keeps one file, `offline.html`, and shows it when a page can't load. It deliberately stores no pages or API answers: stale prices or another person's orders on a shared phone are worse than an honest "you're offline". `sw.js` is sent with `no-cache`, because an old worker stuck in browsers is very hard to fix.
+- **Keywords to research:** `web app manifest`, `maskable icons`, `service worker lifecycle (install / activate / fetch)`, `skipWaiting and clients.claim`, `cache-first vs network-first`, `Workbox`
+- **Interview angle:** "Offline support is a product decision. For a shop with live stock and escrow I chose network-only with a fallback page, not cached data."
+
+
+## Phase 4 · Trust
+
+### Ratings with little data (Bayesian average)
+- **What it is:** a plain average lies when there are few votes: one 5-star review beats a hundred that average 4.8. A *Bayesian average* mixes in a few imaginary neutral votes, which matter a lot at first and fade as real ones arrive.
+- **How Kova uses it:** the trust score adds five imaginary 4-star reviews before averaging, gives no score at all before 5 completed orders, and the badge has minimums for every part, so a brilliant average can't hide late shipping. The public still sees the honest plain average next to the number of reviews.
+- **Keywords to research:** `Bayesian average`, `cold start problem`, `Wilson score interval`, `reputation systems`, `Goodhart's law`
+- **Interview angle:** "I separate what's shown (plain average and count) from what decides (smoothed score with minimums). One bad review shouldn't end a new seller, and one good one shouldn't crown them."
+
+### Derived data: recount, don't increment
+- **What it is:** a stored total can be kept by adding 1 at each event, or by counting again from the source. Adding is fast, but one repeated, lost or reordered message makes it wrong forever.
+- **How Kova uses it:** messages can arrive twice, so the worker recounts the seller's last 12 months from orders, disputes and reviews every time (an *idempotent* job). A Postgres *advisory lock* per seller makes two recounts take turns, so an older count can't overwrite a newer one. A nightly recount lets old orders fall out of the window. If the table were lost, it could be rebuilt.
+- **Keywords to research:** `derived data / read model`, `idempotent consumer`, `pg_advisory_xact_lock`, `eventual consistency`, `materialized view`, `lost update`
+- **Interview angle:** "I treat the score as a cache of facts that live elsewhere. Recounting costs a few indexed queries and removes a whole class of drift bugs."
+
+### Suspending an account when tokens can't be recalled
+- **What it is:** a self-contained access token (JWT) stays valid until it expires; the server doesn't ask the database about it on each request. So "sign out everywhere" really means "no new tokens".
+- **How Kova uses it:** suspending revokes every refresh token, so the longest anyone can linger is 15 minutes, and the actions that matter (publishing) check the account anyway. Listings are paused by the worker through an event, so identity doesn't need to know the catalog exists.
+- **Keywords to research:** `JWT revocation`, `short-lived access tokens`, `token denylist`, `domain events`, `separation of modules`
+- **Interview angle:** "I accept a 15-minute window instead of a database lookup on every request, and guard the few actions where that window would hurt."

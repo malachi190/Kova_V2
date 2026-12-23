@@ -65,7 +65,7 @@ function SellerListingsContent() {
             {shown.map((l) => (
               <li key={l.id}>
                 <Link href={`/seller/listings/${l.id}`} className="flex items-center gap-4 rounded-3xl bg-card p-3 pr-4 ring-1 ring-black/5 hover:bg-mint/40">
-                  <Photo src={l.photos[0]?.url} alt="" className="size-16 shrink-0 rounded-2xl" />
+                  <Photo src={l.photos[0]?.thumbUrl} alt="" className="size-16 shrink-0 rounded-2xl" />
                   <div className="grid min-w-0 flex-1 gap-1">
                     <span className="truncate font-semibold">{l.title}</span>
                     <span className="text-sm text-muted-foreground">

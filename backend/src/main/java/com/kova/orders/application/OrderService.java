@@ -11,9 +11,12 @@ import com.kova.orders.domain.Actor;
 import com.kova.orders.domain.DeliveryAddress;
 import com.kova.orders.domain.FeeCalculator;
 import com.kova.orders.domain.Order;
+import com.kova.orders.domain.OrderItem;
 import com.kova.orders.domain.OrderStatus;
 import com.kova.orders.domain.RefundKind;
+import com.kova.orders.domain.Split;
 import com.kova.orders.infrastructure.OrderHistory;
+import com.kova.orders.infrastructure.OrderItems;
 import com.kova.orders.infrastructure.OrderRepository;
 import com.kova.payments.api.PaymentGateway;
 import com.kova.payments.api.PaymentGateway.Charge;
@@ -31,7 +34,11 @@ import com.kova.vendor.api.VendorDirectory;
 import com.kova.vendor.api.VendorDirectory.VendorSummary;
 import java.time.Clock;
 import java.time.Instant;
+import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -55,6 +62,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @EnableConfigurationProperties(OrderProperties.class)
 public class OrderService implements Orders {
 
+    /** How {@code close_reason} starts when a seller cancels; counted against them ({@code SellerRecords}). */
+    public static final String CANCELLED_BY_SELLER = "Cancelled by the seller: ";
+
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     private final OrderRepository orders;
@@ -73,11 +83,14 @@ public class OrderService implements Orders {
     private final Clock clock;
     private final String frontendOrigin;
     private final DeliveryCodes codes;
+    private final OrderItems orderItems;
 
     OrderService(OrderRepository orders, OrderHistory history, Catalog catalog, VendorDirectory vendors,
                  UserDirectory users, Ledger ledger, PaymentGateway payments, Outbox outbox, AuditTrail audit,
                  RateLimiter rateLimiter, OrderProperties props, TransactionTemplate tx, JdbcClient jdbc, Clock clock,
-                 @Value("${kova.security.frontend-origin}") String frontendOrigin, DeliveryCodes codes) {
+                 @Value("${kova.security.frontend-origin}") String frontendOrigin, DeliveryCodes codes,
+                 OrderItems orderItems) {
+        this.orderItems = orderItems;
         this.codes = codes;
         this.orders = orders;
         this.history = history;
@@ -103,54 +116,95 @@ public class OrderService implements Orders {
         return FeeCalculator.quote(listing.price().times(quantity));
     }
 
+    /** What to buy: a listing and how many. */
+    public record Line(UUID listingId, int quantity) {
+    }
+
     /**
      * "Buy now": checks, reserves stock and creates the order (one transaction), then asks Paystack for a
      * checkout page. If Paystack is down the order still exists; the buyer can retry {@link #startCheckout}.
      */
     public Order place(UUID buyerId, UUID listingId, int quantity, DeliveryAddress address, ClientInfo client) {
         rateLimiter.check("checkout", buyerId.toString());
-        Order order = tx.execute(s -> {
-            ListingSnapshot listing = catalog.find(listingId).orElseThrow(OrderService::listingGone);
-            VendorSummary vendor = vendors.find(listing.vendorId()).orElseThrow(OrderService::listingGone);
-            if (vendor.userId().equals(buyerId)) {
-                throw KovaException.unprocessable("OWN_LISTING", "You can't buy your own listing.");
+        Order order = tx.execute(s -> create(buyerId, List.of(new Line(listingId, quantity)), address, client)).getFirst();
+        return withCheckout(List.of(order), buyerId).getFirst();
+    }
+
+    /**
+     * One order per seller, all paid at once: they share a {@code checkout_id}, the Paystack reference
+     * (SYSTEM.md §9.1). All or nothing: if one item can't be reserved, no order is created.
+     * The caller holds a transaction (it empties the cart in the same one).
+     */
+    List<Order> create(UUID buyerId, List<Line> lines, DeliveryAddress address, ClientInfo client) {
+        Map<UUID, ListingSnapshot> listings = catalog.findAll(lines.stream().map(Line::listingId).toList());
+        Map<UUID, List<OrderItem>> bySeller = new LinkedHashMap<>();
+        for (Line line : lines) {
+            ListingSnapshot l = Optional.ofNullable(listings.get(line.listingId())).orElseThrow(OrderService::listingGone);
+            bySeller.computeIfAbsent(l.vendorId(), k -> new ArrayList<>())
+                    .add(new OrderItem(l.id(), l.title(), l.price(), line.quantity()));
+        }
+        Instant now = clock.instant();
+        // Sellers and listings are locked in id order, so two checkouts never wait for each other in a circle.
+        bySeller.keySet().stream().sorted().forEach(id -> checkSeller(id, buyerId, price(bySeller.get(id)), now));
+        for (Line line : lines.stream().sorted(Comparator.comparing(Line::listingId)).toList()) {
+            if (!catalog.reserve(line.listingId(), line.quantity())) {
+                throw KovaException.conflict("OUT_OF_STOCK", lines.size() == 1 ? "This item is sold out or no longer available."
+                        : "\u201c" + listings.get(line.listingId()).title() + "\u201d is sold out or there aren't enough left.");
             }
-            Money price = listing.price().times(quantity);
-            FeeCalculator.Quote quote = FeeCalculator.quote(price);
-            Instant now = clock.instant();
-            if (vendor.newTier()) {
-                if (price.kobo() > props.newVendorMaxOrder()) {
-                    throw KovaException.unprocessable("NEW_SELLER_ORDER_LIMIT", "New sellers can take orders up to "
-                            + Money.ofKobo(props.newVendorMaxOrder()) + ". Try a smaller quantity.");
-                }
-                // One placement per vendor at a time, so two buyers cannot both squeeze under the limit.
-                jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
-                        .param("key", "vendor-exposure:" + vendor.id()).query().singleRow();
-                if (orders.openExposure(vendor.id(), now) + price.kobo() > props.newVendorMaxExposure()) {
-                    throw KovaException.unprocessable("NEW_SELLER_BUSY",
-                            "This seller has reached their limit of open orders for now. Try again later.");
-                }
-            }
-            if (!catalog.reserve(listingId, quantity)) {
-                throw KovaException.conflict("OUT_OF_STOCK", "This item is sold out or no longer available.");
-            }
-            Order o = new Order(UuidV7.generate(clock), buyerId, vendor.id(), listingId, listing.title(),
-                    listing.price(), quantity, quote.kovaFee(), quote.payoutReserve(), quote.version(),
-                    listing.deliveryDays(), address, now.plus(props.checkoutTtl()), client.ip(), client.userAgent(), now);
-            orders.saveAndFlush(o); // the history row (plain SQL) references it
-            history.record(o.id(), null, OrderStatus.PENDING_PAYMENT, Actor.buyer(buyerId), null, now);
-            log.info("Order {} placed: {} × {} = {}", o.ref(), quantity, listing.title(), o.total());
-            return o;
+        }
+        UUID shared = bySeller.size() == 1 ? null : UuidV7.generate(clock);
+        List<Order> placed = new ArrayList<>();
+        bySeller.forEach((vendorId, items) -> {
+            FeeCalculator.Quote quote = FeeCalculator.quote(price(items));
+            // The whole order ships together, so the slowest item sets the date.
+            int days = items.stream().mapToInt(i -> listings.get(i.listingId()).deliveryDays()).max().orElseThrow();
+            UUID id = UuidV7.generate(clock);
+            Order o = orders.saveAndFlush(new Order(id, shared == null ? id : shared, buyerId, vendorId, items, quote.kovaFee(),
+                    quote.payoutReserve(), quote.version(), days, address, now.plus(props.checkoutTtl()), client.ip(),
+                    client.userAgent(), now)); // flushed: the item and history rows (plain SQL) reference it
+            orderItems.insert(id, items);
+            history.record(id, null, OrderStatus.PENDING_PAYMENT, Actor.buyer(buyerId), null, now);
+            log.info("Order {} placed: {} × {} = {}", o.ref(), o.quantity(), o.title(), o.total());
+            placed.add(o);
         });
-        try {
-            return startCheckout(order.id(), buyerId);
-        } catch (KovaException e) {
-            log.warn("Checkout for {} not started yet: {}", order.ref(), e.getMessage());
-            return order;
+        return placed;
+    }
+
+    private void checkSeller(UUID vendorId, UUID buyerId, Money price, Instant now) {
+        VendorSummary vendor = vendors.find(vendorId).orElseThrow(OrderService::listingGone);
+        if (vendor.userId().equals(buyerId)) {
+            throw KovaException.unprocessable("OWN_LISTING", "You can't buy your own listing.");
+        }
+        if (vendor.newTier()) {
+            if (price.kobo() > props.newVendorMaxOrder()) {
+                throw KovaException.unprocessable("NEW_SELLER_ORDER_LIMIT", vendor.storeName() + " is a new seller and can take orders up to "
+                        + Money.ofKobo(props.newVendorMaxOrder()) + ". Try a smaller quantity.");
+            }
+            // One placement per vendor at a time, so two buyers cannot both squeeze under the limit.
+            jdbc.sql("SELECT pg_advisory_xact_lock(hashtextextended(:key, 0))")
+                    .param("key", "vendor-exposure:" + vendor.id()).query().singleRow();
+            if (orders.openExposure(vendor.id(), now) + price.kobo() > props.newVendorMaxExposure()) {
+                throw KovaException.unprocessable("NEW_SELLER_BUSY",
+                        vendor.storeName() + " has reached their limit of open orders for now. Try again later.");
+            }
         }
     }
 
-    /** Paystack checkout page for an unpaid order. The same URL is returned on retries. */
+    /** Tries to get the Paystack page straight away; without it the orders are returned as they are. */
+    List<Order> withCheckout(List<Order> placed, UUID buyerId) {
+        try {
+            startCheckout(placed.getFirst().id(), buyerId);
+            return orders.findByCheckoutIdOrderById(placed.getFirst().checkoutId());
+        } catch (KovaException e) {
+            log.warn("Checkout for {} not started yet: {}", placed.getFirst().ref(), e.getMessage());
+            return placed;
+        }
+    }
+
+    /**
+     * Paystack checkout page for an unpaid order. The same URL is returned on retries. An order bought
+     * from a cart is paid together with the others of that checkout, for the sum of their totals.
+     */
     public Order startCheckout(UUID orderId, UUID buyerId) {
         Order order = buyersOrder(orderId, buyerId);
         if (order.status() != OrderStatus.PENDING_PAYMENT || order.paymentFlag() != null) {
@@ -163,93 +217,151 @@ public class OrderService implements Orders {
             return order;
         }
         String email = users.find(buyerId).orElseThrow().email();
+        Money total = total(orders.findByCheckoutIdOrderById(order.checkoutId()));
+        String page = order.sharedCheckout() ? "/checkouts/" + order.checkoutId() : "/orders/" + order.id();
         Checkout checkout;
         try {
-            checkout = payments.initialize(order.id().toString(), order.total(), email,
-                    frontendOrigin + "/orders/" + order.id() + "?checkout=done");
+            checkout = payments.initialize(order.checkoutId().toString(), total, email, frontendOrigin + page + "?checkout=done");
         } catch (PaymentProviderException e) {
             log.warn("Paystack initialize failed for {}: {}", order.ref(), e.getMessage());
             throw providerDown();
         }
         return tx.execute(s -> {
-            Order o = orders.lock(orderId).orElseThrow();
-            if (o.checkoutUrl() == null) {
-                o.checkoutStarted(checkout.authorizationUrl());
-            }
-            return o;
+            List<Order> group = orders.lockCheckout(order.checkoutId());
+            group.stream().filter(o -> o.checkoutUrl() == null).forEach(o -> o.checkoutStarted(checkout.authorizationUrl()));
+            return pick(group, orderId);
         });
     }
 
-    /**
-     * Asks Paystack whether this order was paid and applies the answer. Called when the buyer comes back
-     * from checkout, by the {@code charge.success} webhook consumer and safe to call any number of times.
-     */
+    /** {@link #confirmCheckout} for the payment this order belongs to; returns the order. */
     public Order confirmPayment(UUID orderId) {
-        Order current = orders.findById(orderId).orElseThrow(OrderService::notFound);
-        if (current.status() != OrderStatus.PENDING_PAYMENT && current.status() != OrderStatus.EXPIRED
-                && current.status() != OrderStatus.CANCELLED) {
+        return pick(confirmCheckout(orders.checkoutIdOf(orderId).orElseThrow(OrderService::notFound)), orderId);
+    }
+
+    /**
+     * Asks Paystack whether this checkout was paid and applies the answer to all its orders at once. Called
+     * when the buyer comes back from paying and by the {@code charge.success} webhook consumer; safe to
+     * call any number of times.
+     */
+    public List<Order> confirmCheckout(UUID checkoutId) {
+        List<Order> current = orders.findByCheckoutIdOrderById(checkoutId);
+        if (current.isEmpty()) {
+            throw notFound();
+        }
+        if (!awaitingPayment(current)) {
             return current;
         }
         Charge charge;
         try {
-            charge = payments.verify(orderId.toString());
+            charge = payments.verify(checkoutId.toString());
         } catch (PaymentProviderException e) {
-            log.warn("Paystack verify failed for {}: {}", current.ref(), e.getMessage());
+            log.warn("Paystack verify failed for {}: {}", current.getFirst().ref(), e.getMessage());
             throw providerDown();
         }
         if (charge.status() != ChargeStatus.SUCCESS) {
             return current;
         }
-        return tx.execute(s -> applyPayment(orders.lock(orderId).orElseThrow(), charge));
+        return tx.execute(s -> applyPayment(orders.lockCheckout(checkoutId), charge));
     }
 
-    private Order applyPayment(Order o, Charge charge) {
+    /** Open, or closed without a payment (it may still arrive late). One payment is applied to all orders or none. */
+    private static boolean awaitingPayment(List<Order> group) {
+        return group.stream().allMatch(o -> o.paymentFlag() == null && (o.status() == OrderStatus.PENDING_PAYMENT
+                || o.status() == OrderStatus.EXPIRED || o.status() == OrderStatus.CANCELLED));
+    }
+
+    private List<Order> applyPayment(List<Order> group, Charge charge) {
+        if (!awaitingPayment(group)) {
+            return group; // already handled
+        }
         Instant now = clock.instant();
-        boolean open = o.status() == OrderStatus.PENDING_PAYMENT;
-        boolean closed = o.status() == OrderStatus.EXPIRED || o.status() == OrderStatus.CANCELLED;
-        if ((!open && !closed) || o.paymentFlag() != null) {
-            return o; // already handled
-        }
         Instant paidAt = charge.paidAt() != null ? charge.paidAt() : now;
-        if (!charge.amount().equals(o.total())) {
+        Money expected = total(group);
+        long[] weights = group.stream().mapToLong(o -> o.total().kobo()).toArray();
+        if (!charge.amount().equals(expected)) {
             // SYSTEM.md §9.2: stays where it is, flagged for an admin; no ledger entry.
-            o.flagAmountMismatch(charge.amount(), now);
-            publish(OrderEvents.PAYMENT_FLAGGED, o, "Paid " + charge.amount() + ", expected " + o.total());
-            audit.record("order.payment-flagged", "order", o.id(), null,
-                    Map.of("expected", o.total().kobo(), "paid", charge.amount().kobo()));
-            log.error("ALERT amount mismatch on {}: paid {}, expected {}", o.ref(), charge.amount(), o.total());
-            return o;
+            long[] paid = Split.byWeight(charge.amount().kobo(), weights);
+            for (int i = 0; i < paid.length; i++) {
+                Order o = group.get(i);
+                o.flagAmountMismatch(Money.ofKobo(paid[i]), now);
+                publish(OrderEvents.PAYMENT_FLAGGED, o, "Paid " + charge.amount() + ", expected " + expected);
+                audit.record("order.payment-flagged", "order", o.id(), null,
+                        Map.of("expected", expected.kobo(), "paid", charge.amount().kobo()));
+                log.error("ALERT amount mismatch on {}: paid {}, expected {}", o.ref(), charge.amount(), expected);
+            }
+            return group;
         }
-        if (closed) {
-            if (catalog.reserve(o.listingId(), o.quantity())) {
+        long[] fees = Split.byWeight(charge.fees().kobo(), weights);
+        for (int i = 0; i < fees.length; i++) {
+            applyPayment(group.get(i), Money.ofKobo(fees[i]), paidAt, now);
+        }
+        return group;
+    }
+
+    private void applyPayment(Order o, Money fees, Instant paidAt, Instant now) {
+        OrderStatus from = o.status();
+        if (from != OrderStatus.PENDING_PAYMENT) {
+            if (reserveAll(o)) {
                 o.stockReservedAgain();
             } else {
                 // Late payment and nothing left to sell: Kova's side, so everything back but Paystack's fee.
-                o.paymentReceivedWithoutSale(charge.amount(), charge.fees(), paidAt);
-                ledger.post(LedgerEntries.buyerPaid(o.id(), o.vendorId(), o.price(), o.kovaFee(), o.payoutReserve(), charge.fees()));
-                OrderStatus from = o.status();
+                o.paymentReceivedWithoutSale(o.total(), fees, paidAt);
+                ledger.post(LedgerEntries.buyerPaid(o.id(), o.vendorId(), o.price(), o.kovaFee(), o.payoutReserve(), fees));
                 o.refunding(RefundKind.FULL_MINUS_PROVIDER_FEE, "Paid after the order closed, and the item sold out", now);
                 history.record(o.id(), from, OrderStatus.REFUNDING, Actor.SYSTEM, o.closeReason(), now);
                 publish(OrderEvents.REFUND_REQUESTED, o, o.closeReason());
-                return o;
+                return;
             }
         }
-        OrderStatus from = o.status();
-        o.paid(charge.amount(), charge.fees(), paidAt, props.grace(), now);
+        o.paid(o.total(), fees, paidAt, props.grace(), now);
         codes.ensureCode(o);
-        ledger.post(LedgerEntries.buyerPaid(o.id(), o.vendorId(), o.price(), o.kovaFee(), o.payoutReserve(), charge.fees()));
+        ledger.post(LedgerEntries.buyerPaid(o.id(), o.vendorId(), o.price(), o.kovaFee(), o.payoutReserve(), fees));
         history.record(o.id(), from, OrderStatus.PAID, Actor.SYSTEM, "Payment verified with " + payments.name(), now);
         publish(OrderEvents.PAID, o, null);
         log.info("Order {} paid: {} in escrow", o.ref(), o.price());
-        return o;
+    }
+
+    /** All of the order's items, or none of them. */
+    private boolean reserveAll(Order o) {
+        List<OrderItem> taken = new ArrayList<>();
+        for (OrderItem item : sorted(o)) {
+            if (!catalog.reserve(item.listingId(), item.quantity())) {
+                taken.forEach(t -> catalog.release(t.listingId(), t.quantity()));
+                return false;
+            }
+            taken.add(item);
+        }
+        return true;
+    }
+
+    private List<OrderItem> sorted(Order o) {
+        return orderItems.of(o.id()).stream().sorted(Comparator.comparing(OrderItem::listingId)).toList();
+    }
+
+    static Money price(List<OrderItem> items) {
+        return items.stream().map(OrderItem::price).reduce(Money.ZERO, Money::plus);
+    }
+
+    static Money total(List<Order> group) {
+        return group.stream().map(Order::total).reduce(Money.ZERO, Money::plus);
+    }
+
+    private static Order pick(List<Order> group, UUID orderId) {
+        return group.stream().filter(o -> o.id().equals(orderId)).findFirst().orElseThrow(OrderService::notFound);
     }
 
     // ---- Buyer and seller actions -----------------------------------------------------------------
 
-    /** Before payment: cancel and free the stock. After payment, before shipping: refund of the price. */
+    /**
+     * Before payment: cancel and free the stock; the orders of a cart are one payment, so they are all
+     * cancelled. After payment, before shipping: refund of the price. */
     @Transactional
     public Order cancelByBuyer(UUID orderId, UUID buyerId, @Nullable String reason) {
-        Order o = lockedForBuyer(orderId, buyerId);
+        List<Order> group = orders.lockCheckout(orders.checkoutIdOf(orderId).orElseThrow(OrderService::notFound));
+        Order o = pick(group, orderId);
+        if (!o.buyerId().equals(buyerId)) {
+            throw notFound();
+        }
         Instant now = clock.instant();
         String why = reason == null || reason.isBlank() ? "Cancelled by the buyer" : "Cancelled by the buyer: " + reason.trim();
         switch (o.status()) {
@@ -257,11 +369,13 @@ public class OrderService implements Orders {
                 if (o.paymentFlag() != null) {
                     throw KovaException.conflict("PAYMENT_UNDER_REVIEW", "Your payment is being reviewed. We'll contact you.");
                 }
-                o.moveTo(OrderStatus.CANCELLED, now);
-                o.closed(why);
-                releaseStock(o);
-                history.record(o.id(), OrderStatus.PENDING_PAYMENT, OrderStatus.CANCELLED, Actor.buyer(buyerId), why, now);
-                publish(OrderEvents.CANCELLED, o, why);
+                for (Order each : group.stream().filter(g -> g.status() == OrderStatus.PENDING_PAYMENT).toList()) {
+                    each.moveTo(OrderStatus.CANCELLED, now);
+                    each.closed(why);
+                    releaseStock(each);
+                    history.record(each.id(), OrderStatus.PENDING_PAYMENT, OrderStatus.CANCELLED, Actor.buyer(buyerId), why, now);
+                    publish(OrderEvents.CANCELLED, each, why);
+                }
             }
             case PAID -> startRefund(o, RefundKind.PRICE_ONLY, why, Actor.buyer(buyerId), true);
             default -> throw KovaException.conflict("CANNOT_CANCEL", "This order can't be cancelled now.");
@@ -276,7 +390,7 @@ public class OrderService implements Orders {
         if (o.status() != OrderStatus.PAID && o.status() != OrderStatus.SHIP_OVERDUE) {
             throw KovaException.conflict("CANNOT_CANCEL", "Only paid orders that haven't shipped can be cancelled.");
         }
-        startRefund(o, RefundKind.PRICE_ONLY, "Cancelled by the seller: " + reason.trim(), Actor.vendor(sellerUserId), true);
+        startRefund(o, RefundKind.PRICE_ONLY, CANCELLED_BY_SELLER + reason.trim(), Actor.vendor(sellerUserId), true);
         return o;
     }
 
@@ -354,7 +468,7 @@ public class OrderService implements Orders {
 
     public void releaseStock(Order o) {
         if (o.stockReserved()) {
-            catalog.release(o.listingId(), o.quantity());
+            sorted(o).forEach(i -> catalog.release(i.listingId(), i.quantity()));
             o.stockReleased();
         }
     }
@@ -382,15 +496,15 @@ public class OrderService implements Orders {
     @Override
     @Transactional(readOnly = true)
     public Optional<OrderSummary> find(UUID orderId) {
-        return orders.findById(orderId).map(OrderService::summary);
+        return orders.findById(orderId).map(o -> summary(o, orderItems.of(o.id())));
     }
 
-    static OrderSummary summary(Order o) {
+    private static OrderSummary summary(Order o, List<OrderItem> items) {
         return new OrderSummary(o.id(), o.ref(), o.buyerId(), o.vendorId(), o.listingId(), o.title(), o.quantity(),
                 o.status().name(), o.price(), o.serviceFee(), o.total(), o.paidAt(), o.shipBy(), o.graceUntil(),
                 o.shippedAt(), o.trackingNote(), o.autoReleaseAt(), o.refundAmount(), o.closeReason(),
                 o.delivery().name(), o.delivery().city(), o.delivery().state(), o.createdAt(), o.expectedBy(), o.deliveredAt(),
-                shippedHow(o));
+                shippedHow(o), items.stream().map(i -> new OrderLine(i.title(), i.quantity(), i.unitPrice(), i.price())).toList());
     }
 
     /** "by GIG Logistics, tracking 12345" for messages; null when it wasn't said. */
@@ -409,6 +523,16 @@ public class OrderService implements Orders {
     @Transactional(readOnly = true)
     public Order forBuyer(UUID orderId, UUID buyerId) {
         return buyersOrder(orderId, buyerId);
+    }
+
+    /** The orders paid together under this checkout. */
+    @Transactional(readOnly = true)
+    public List<Order> checkoutForBuyer(UUID checkoutId, UUID buyerId) {
+        List<Order> group = orders.findByCheckoutIdOrderById(checkoutId);
+        if (group.isEmpty() || !group.getFirst().buyerId().equals(buyerId)) {
+            throw KovaException.notFound("CHECKOUT_NOT_FOUND", "That checkout does not exist.");
+        }
+        return group;
     }
 
     /** The buyer or the seller of this order. */

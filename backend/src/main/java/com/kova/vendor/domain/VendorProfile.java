@@ -162,6 +162,20 @@ public class VendorProfile {
         this.updatedAt = now;
     }
 
+    /** An admin approved another account: used for withdrawals from now on. */
+    public void changePayoutAccount(PayoutChange change, String recipientCode, Instant now) {
+        if (bankStatus != BankStatus.VERIFIED || change.status() != PayoutChange.Status.APPROVED) {
+            throw new IllegalStateException("Only an approved change replaces a verified account");
+        }
+        this.bankCode = change.bankCode();
+        this.bankName = change.bankName();
+        this.accountNumber = change.accountNumber();
+        this.accountName = change.accountName();
+        this.recipientCode = recipientCode;
+        this.bankVerifiedAt = now;
+        this.updatedAt = now;
+    }
+
     /** Can create listings (Phase 2+). */
     public boolean canSell() {
         return kycStatus == KycStatus.VERIFIED;
@@ -189,6 +203,7 @@ public class VendorProfile {
     public @Nullable Instant bankVerifiedAt() { return bankVerifiedAt; }
     public VendorTier tier() { return tier; }
     public int completedOrders() { return completedOrders; }
+    public Instant createdAt() { return createdAt; }
 
     /** Tier NEW ends after this many completed orders (SYSTEM.md §11.2). */
     public static final int NEW_TIER_ORDERS = 5;

@@ -249,7 +249,7 @@ public class AuthService {
     }
 
     private static AuthException accountDisabled() {
-        return new AuthException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "This account has been disabled.");
+        return new AuthException(HttpStatus.FORBIDDEN, "ACCOUNT_DISABLED", "This account is suspended. Check your email for the reason.");
     }
 
     static String email(String raw) {

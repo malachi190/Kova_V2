@@ -51,3 +51,14 @@
 - Access key: [removed by Claude; in backend/.env]
 - Secret key: [removed by Claude; in backend/.env]
 - Public access url: [in backend/.env]
+
+
+### UI changes needed
+- I like the design choices we have currently but it doesnt quite look like its a mrketplace, the homepage looks like a landing page with some links on top of it, visit jiji.ng for example, im not saying Kova has to look exactly like jiji, i want this one to look better designed with better UX.
+- So the idea that i want is this -- when a new user visits the homepage, it should have a big searchbar in the hero follwed by our brand name and message etc.
+- But the main page should hold recent listings and categories of listings (similar to jiji, but we would take a different approach on placements)
+- Right now it just looks like a landing page with a few links on top, it doesnt look like what a marketplace should look like.
+- Lets fix that, change it from looking like one big landing page with a few listings, to an actual marketplace.
+- All the extra information can be in the footer.
+- Build this like a dashboard but without the links on a sidebar, the links can be placed eleswhere.
+- Just surprise me, based on what i have shared so far... listings should matter more.

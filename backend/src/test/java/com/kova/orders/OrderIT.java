@@ -262,7 +262,7 @@ class OrderIT extends IntegrationTest {
             // escrow stays until Paystack confirms
             assertThat(ledger.balance(Account.vendorPending(p.vendor()))).isEqualTo(Money.ofNaira(5_000));
 
-            paystack.settleRefund(p.orderId(), RefundStatus.PROCESSED);
+            paystack.settleRefund(order(p.orderId(), p.buyer().token()).text("ref"), RefundStatus.PROCESSED);
             jdbc.sql("UPDATE orders SET refund_requested_at = now() - interval '1 hour' WHERE id = :id")
                     .param("id", UUID.fromString(p.orderId())).update();
             sweeper.checkStuckRefunds();

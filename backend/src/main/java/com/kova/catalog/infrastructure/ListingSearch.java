@@ -34,7 +34,8 @@ public class ListingSearch {
 
     public record Query(@Nullable String text, @Nullable Set<UUID> categoryIds, @Nullable Long minKobo,
                         @Nullable Long maxKobo, @Nullable ItemCondition condition, @Nullable String state, Sort sort,
-                        @Nullable String cursor, int size) {
+                        @Nullable String cursor, int size,
+                        @Nullable UUID vendorId) {
     }
 
     /** @param total only on the first page (null after); @param nextCursor null on the last page */
@@ -45,6 +46,12 @@ public class ListingSearch {
 
     ListingSearch(JdbcClient jdbc) {
         this.jdbc = jdbc;
+    }
+
+    /** How many listings a store has for sale (sold out ones not counted). */
+    public long liveCount(UUID vendorId) {
+        return jdbc.sql("SELECT count(*) FROM listings WHERE vendor_id = :vendor AND status = 'ACTIVE'")
+                .param("vendor", vendorId).query(Long.class).single();
     }
 
     /** How close a typo must be to a title word (0–1). pg_trgm's default 0.6 misses "samsng" (0.57). */
@@ -81,6 +88,11 @@ public class ListingSearch {
         if (q.state() != null && !q.state().isBlank()) {
             where.append(" AND state = :state");
             params.put("state", q.state().trim());
+        }
+
+        if (q.vendorId() != null) {
+            where.append(" AND vendor_id = :vendor");
+            params.put("vendor", q.vendorId());
         }
 
         Sort sort = q.sort() == Sort.RELEVANCE && !hasText ? Sort.NEWEST : q.sort();

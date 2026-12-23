@@ -65,10 +65,8 @@ public class Receipts {
                 Map.entry("storeName", vendor.storeName()),
                 Map.entry("deliverTo", o.deliveryName() + ", " + o.deliveryCity() + ", " + o.deliveryState()),
                 Map.entry("status", o.status().charAt(0) + o.status().substring(1).toLowerCase().replace('_', ' ')),
-                Map.entry("title", o.title()),
-                Map.entry("quantity", o.quantity()),
-                Map.entry("unitPrice", ngn(Money.ofKobo(o.price().kobo() / o.quantity()))),
-                Map.entry("price", ngn(o.price())),
+                Map.entry("lines", o.items().stream().map(i -> Map.of("title", i.title(), "quantity", i.quantity(),
+                        "unitPrice", ngn(i.unitPrice()), "price", ngn(i.price()))).toList()),
                 Map.entry("serviceFee", ngn(o.serviceFee())),
                 Map.entry("total", ngn(o.total())),
                 Map.entry("generatedAt", DATE.format(clock.instant()))));

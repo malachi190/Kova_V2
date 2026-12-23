@@ -104,6 +104,9 @@ kova:
       kyc-submit: { capacity: 5,  period: 1h }
       bank-set:   { capacity: 5,  period: 1h }
       checkout:   { capacity: 20, period: 10m }      # orders placed per user
+      listing-report: { capacity: 10, period: 1h }  # reports per user
+      user-report: { capacity: 10, period: 1h }     # reports about people, per user
+      review:     { capacity: 20, period: 1h }       # reviews and replies per user
       withdraw:   { capacity: 5,  period: 1h }       # withdrawal requests per seller
       delivery-link: { capacity: 60, period: 10m }   # rider link views per IP
       delivery-code: { capacity: 10, period: 10m }   # rider code attempts per IP (also 5 wrong per order)

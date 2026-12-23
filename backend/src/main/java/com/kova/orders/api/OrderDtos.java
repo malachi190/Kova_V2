@@ -92,8 +92,21 @@ public final class OrderDtos {
     public record EventView(@Nullable OrderStatus from, OrderStatus to, String actor, @Nullable String reason, Instant at) {
     }
 
+    public record OrderItemView(UUID listingId, String title, @Nullable String coverUrl, int quantity, long unitPriceKobo,
+                                long priceKobo) {
+    }
+
+    /** The payment an order shares with other sellers' orders (it came from a cart). */
+    public record SharedCheckout(UUID id, long orders, long totalKobo) {
+    }
+
+    /** One payment and its orders. {@code checkoutUrl} is null if Paystack couldn't be reached yet (POST …/pay). */
+    public record CheckoutView(UUID id, long totalKobo, @Nullable String checkoutUrl, List<OrderView> orders) {
+    }
+
     /**
-     * One order, for its buyer or its seller. {@code delivery} is shown to the seller only once paid.
+     * One order, for its buyer or its seller. An order with several {@code items} has a summed-up
+     * {@code title} ("Jacket + 2 more"), {@code quantity} 1 and {@code unitPriceKobo} = price. {@code delivery} is shown to the seller only once paid.
      * {@code paymentHeld}: the amount paid did not match; an admin is reviewing.
      */
     public record OrderView(UUID id, String ref, OrderStatus status, UUID listingId, String title,
@@ -103,7 +116,8 @@ public final class OrderDtos {
                             Instant createdAt, Instant expiresAt, @Nullable Instant paidAt, @Nullable Instant shipBy,
                             @Nullable Instant graceUntil, @Nullable Instant shippedAt, @Nullable String trackingNote,
                             @Nullable Instant autoReleaseAt, @Nullable Instant completedAt, @Nullable RefundView refund,
-                            @Nullable String closeReason, DeliveryInfo shipping) {
+                            @Nullable String closeReason, DeliveryInfo shipping, List<OrderItemView> items,
+                            @Nullable @Schema(description = "Buyer only") SharedCheckout sharedCheckout) {
     }
 
     public record OrderList(List<OrderView> items) {

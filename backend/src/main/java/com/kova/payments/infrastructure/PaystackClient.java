@@ -99,24 +99,34 @@ public class PaystackClient implements PaymentGateway, PayoutGateway {
                 instant(d.path("paid_at")), text(d.path("channel")), text(d.path("id")));
     }
 
+    /**
+     * Paystack has no idempotency key for refunds, but it keeps our note and lists the refunds of a payment.
+     * The note starts with the order number, so a refund already made for this order is found and reused.
+     * (Checked in test mode, 2026-12-23: one payment takes several part refunds, up to its amount.)
+     */
     @Override
-    public Refund refund(String reference, Money amount, String note) {
-        // Idempotency: Paystack has no key for refunds, so look for one made earlier for this payment.
+    public Refund refund(String reference, String orderRef, Money amount, String reason) {
+        String mark = "Kova order " + orderRef + ":";
         Charge charge = verify(reference);
         if (charge.providerId() != null) {
-            Answer existing = send("GET", "/refund?transaction=" + charge.providerId(), null);
-            if (existing.ok() && existing.data().isArray() && !existing.data().isEmpty()) {
-                JsonNode r = existing.data().get(0);
-                return new Refund(r.path("id").asString(), parseRefund(r.path("status").asString("")));
+            Answer existing = send("GET", "/refund?perPage=100&transaction=" + charge.providerId(), null);
+            if (!existing.ok()) {
+                throw new PaymentProviderException("Paystack refund list for " + reference + " failed: " + existing.message());
+            }
+            for (JsonNode r : existing.data()) {
+                RefundStatus status = parseRefund(r.path("status").asString(""));
+                if (r.path("merchant_note").asString("").startsWith(mark) && status != RefundStatus.FAILED) {
+                    return new Refund(r.path("id").asString(), status);
+                }
             }
         }
-        Answer a = send("POST", "/refund", Map.of("transaction", reference, "amount", amount.kobo(), "merchant_note", note));
+        Answer a = send("POST", "/refund", Map.of("transaction", reference, "amount", amount.kobo(),
+                "merchant_note", mark + " " + reason));
         if (!a.ok()) {
             throw new PaymentProviderException("Paystack refund " + reference + " failed: " + a.message());
         }
         JsonNode d = a.data();
-        return new Refund(d.path("id").asString(d.path("transaction").path("id").asString()),
-                parseRefund(d.path("status").asString("")));
+        return new Refund(d.path("id").asString(), parseRefund(d.path("status").asString("")));
     }
 
     @Override

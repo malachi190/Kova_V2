@@ -88,16 +88,30 @@ class PaystackClientTest {
         paystack.start();
     }
 
+    void paidWithRefunds(String refunds) {
+        paystack.stubFor(get("/transaction/verify/chk-2").willReturn(okJson(
+                "{\"status\":true,\"data\":{\"id\":77,\"status\":\"success\",\"amount\":900000,\"currency\":\"NGN\"}}")));
+        paystack.stubFor(get("/refund?perPage=100&transaction=77").willReturn(okJson("{\"status\":true,\"data\":[" + refunds + "]}")));
+        paystack.stubFor(post("/refund").willReturn(okJson("{\"status\":true,\"data\":{\"id\":900,\"status\":\"pending\"}}")));
+    }
+
     @Test
-    void refundReusesAnExistingRefund() {
-        paystack.stubFor(get("/transaction/verify/ord-2").willReturn(okJson(
-                "{\"status\":true,\"data\":{\"id\":77,\"status\":\"success\",\"amount\":500000,\"currency\":\"NGN\"}}")));
-        paystack.stubFor(get(urlPathEqualTo("/refund")).willReturn(okJson(
-                "{\"status\":true,\"data\":[{\"id\":555,\"status\":\"processed\"}]}")));
-        var refund = client.refund("ord-2", Money.ofNaira(5_000), "note");
+    void refundReusesTheOneMadeForTheSameOrder() {
+        paidWithRefunds("{\"id\":556,\"status\":\"pending\",\"merchant_note\":\"Kova order KV-BBBBBB: x\"},"
+                + "{\"id\":555,\"status\":\"processed\",\"merchant_note\":\"Kova order KV-AAAAAA: x\"}");
+        var refund = client.refund("chk-2", "KV-AAAAAA", Money.ofNaira(5_000), "note");
         assertThat(refund.id()).isEqualTo("555");
         assertThat(refund.status()).isEqualTo(RefundStatus.PROCESSED);
         paystack.verify(0, postRequestedFor(urlEqualTo("/refund")));
+    }
+
+    @Test
+    void anotherOrdersRefundOrAFailedOneIsNotReused() {
+        paidWithRefunds("{\"id\":556,\"status\":\"processed\",\"merchant_note\":\"Kova order KV-BBBBBB: x\"},"
+                + "{\"id\":555,\"status\":\"failed\",\"merchant_note\":\"Kova order KV-AAAAAA: x\"}");
+        var refund = client.refund("chk-2", "KV-AAAAAA", Money.ofNaira(5_000), "note");
+        assertThat(refund.id()).isEqualTo("900");
+        paystack.verify(1, postRequestedFor(urlEqualTo("/refund")));
     }
 
     @Test

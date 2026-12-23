@@ -31,6 +31,7 @@ class ConfirmationCodeService implements ConfirmationCodes {
     private static OtpPurpose purpose(Action action) {
         return switch (action) {
             case WITHDRAWAL -> OtpPurpose.WITHDRAWAL;
+            case PAYOUT_CHANGE -> OtpPurpose.PAYOUT_CHANGE;
         };
     }
 }

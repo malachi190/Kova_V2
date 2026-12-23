@@ -12,6 +12,8 @@ import { Card, Empty, Facts, Pill, StatusPill } from "@/components/market/bits";
 import { CheckWindow, DeliveryCodeCard, SellerDelivery, ShipForm, shippedHow } from "@/components/market/delivery";
 import { EvidenceUploader } from "@/components/market/evidence-uploader";
 import { Photo } from "@/components/market/photo";
+import { ReportPerson } from "@/components/market/report-person";
+import { OrderReview } from "@/components/market/reviews";
 import { PageLoading } from "@/components/require-auth";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -89,16 +91,31 @@ export function OrderView({ id, side, returning = false }: { id: string; side: S
                   <StatusPill status={o.status} />
                   <span className="text-sm text-muted-foreground">{o.ref}</span>
                 </div>
-                <Link href={`/listings/${o.listingId}`} className="line-clamp-2 text-lg font-bold hover:underline">
-                  {o.quantity > 1 ? `${o.quantity} × ` : ""}
-                  {o.title}
-                </Link>
+                {o.items.length > 1 ? (
+                  <span className="text-lg font-bold">{o.items.length} items</span>
+                ) : (
+                  <Link href={`/listings/${o.listingId}`} className="line-clamp-2 text-lg font-bold hover:underline">
+                    {o.quantity > 1 ? `${o.quantity} × ` : ""}
+                    {o.title}
+                  </Link>
+                )}
                 <span className="text-sm text-muted-foreground">{side === "buyer" ? `Sold by ${o.storeName}` : `Ordered ${when(o.createdAt)}`}</span>
               </div>
             </div>
+            <OrderItems order={o} />
             <p className="rounded-2xl bg-muted px-4 py-3">{orderStatus[o.status][side]}</p>
+            {o.sharedCheckout && o.status === "PENDING_PAYMENT" ? (
+              <p className="text-sm text-muted-foreground">
+                Part of one payment of {naira(o.sharedCheckout.totalKobo)} for {o.sharedCheckout.orders} orders. Paying or cancelling covers them all.{" "}
+                <Link href={`/checkouts/${o.sharedCheckout.id}`} className="font-semibold text-primary hover:underline">
+                  See them all
+                </Link>
+              </p>
+            ) : null}
             <Actions order={o} side={side} onChange={set} />
           </Card>
+
+          {o.status === "COMPLETED" ? <OrderReview orderId={o.id} side={side} storeName={o.storeName} /> : null}
 
           {side === "seller" && o.status === "SHIPPED" ? <SellerDelivery order={o} onChange={set} /> : null}
 
@@ -154,9 +171,36 @@ export function OrderView({ id, side, returning = false }: { id: string; side: S
           ) : side === "seller" ? (
             <Card className="text-sm text-muted-foreground">The delivery address shows here once the buyer has paid.</Card>
           ) : null}
+          {paid ? (
+            <ReportPerson
+              context="ORDER"
+              contextId={o.id}
+              label={side === "buyer" ? "Report this seller" : "Report this buyer"}
+              title={side === "buyer" ? `What did ${o.storeName} do?` : "What did the buyer do?"}
+            />
+          ) : null}
         </aside>
       </div>
     </div>
+  );
+}
+
+/** The lines of an order with several items; one item needs no list. */
+export function OrderItems({ order: o }: { order: Order }) {
+  if (o.items.length < 2) return null;
+  return (
+    <ul className="grid gap-3">
+      {o.items.map((i) => (
+        <li key={i.listingId} className="flex items-center gap-3">
+          <Photo src={i.coverUrl} alt="" className="size-12 shrink-0 rounded-xl" />
+          <Link href={`/listings/${i.listingId}`} className="line-clamp-2 min-w-0 flex-1 text-sm font-semibold hover:underline">
+            {i.quantity > 1 ? `${i.quantity} × ` : ""}
+            {i.title}
+          </Link>
+          <span className="text-sm font-semibold">{naira(i.priceKobo)}</span>
+        </li>
+      ))}
+    </ul>
   );
 }
 
@@ -233,7 +277,7 @@ function Actions({ order: o, side, onChange }: { order: Order; side: Side; onCha
     if (o.status === "PENDING_PAYMENT") {
       buttons.push(
         <Button key="pay" onClick={pay} disabled={busy}>
-          <CreditCard data-icon="inline-start" /> Pay {naira(o.totalKobo)}
+          <CreditCard data-icon="inline-start" /> Pay {naira(o.sharedCheckout?.totalKobo ?? o.totalKobo)}
         </Button>,
       );
     }
@@ -311,7 +355,7 @@ function Actions({ order: o, side, onChange }: { order: Order; side: Side; onCha
       ) : null}
 
       {open === "cancel" ? (
-        <Panel title={side === "buyer" ? "Cancel this order?" : "Cancel this order?"} onClose={() => setOpen(null)}>
+        <Panel title="Cancel this order?" onClose={() => setOpen(null)}>
           <form
             className="grid gap-3"
             onSubmit={(e) => {
@@ -327,9 +371,11 @@ function Actions({ order: o, side, onChange }: { order: Order; side: Side; onCha
             <p className="text-muted-foreground">
               {side === "buyer"
                 ? o.paidAt
-                  ? "You'll get your payment back, minus Paystack's processing fee."
-                  : "Nothing has been paid, so nothing is charged."
-                : "The buyer is refunded in full. Cancelling often hurts your standing."}
+                  ? `You'll get ${naira(o.priceKobo)} back, the price of what you bought. The protection fee isn't refunded.`
+                  : o.sharedCheckout
+                    ? `Nothing has been paid, so nothing is charged. This cancels all ${o.sharedCheckout.orders} orders in this checkout.`
+                    : "Nothing has been paid, so nothing is charged."
+                : "The buyer gets the price back, and you aren't paid. Cancelling often hurts your standing."}
             </p>
             <Field id="reason" label={side === "buyer" ? "Why? (optional)" : "Tell the buyer why"} required={side === "seller"} maxLength={300} />
             <SubmitButton busy={busy} variant="destructive" icon={Ban}>

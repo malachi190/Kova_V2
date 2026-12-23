@@ -5,6 +5,7 @@ import { AlertTriangle, ArrowLeft, CreditCard, ExternalLink, History, LockKeyhol
 import { useState } from "react";
 import Link from "next/link";
 import { Card, Facts, Pill, StatusPill } from "@/components/market/bits";
+import { OrderItems } from "@/components/market/order-view";
 import { Photo } from "@/components/market/photo";
 import { PageLoading } from "@/components/require-auth";
 import { shippedHow } from "@/components/market/delivery";
@@ -66,6 +67,12 @@ export function AdminOrder({ id }: { id: string }) {
         </div>
         <StatusPill status={o.status} />
       </div>
+
+      {o.items.length > 1 ? (
+        <Card>
+          <OrderItems order={o} />
+        </Card>
+      ) : null}
 
       {paymentFlag || o.refund?.status === "FAILED" ? (
         <Card className="flex flex-wrap items-center gap-3 bg-sun/30">

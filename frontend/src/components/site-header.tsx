@@ -1,21 +1,23 @@
 "use client";
 
-import { BadgeCheck, LayoutDashboard, LogIn, LogOut, Package, Plus, ShieldCheck, Truck, Undo2, UserRound } from "lucide-react";
+import { BadgeCheck, LayoutDashboard, LogIn, LogOut, Package, Plus, ShieldCheck, ShoppingCart, Truck, Undo2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense } from "react";
+import { cn } from "cn";
 import { Logo } from "@/components/brand/logo";
 import { SearchBar } from "@/components/market/search-bar";
 import { NotificationBell } from "@/components/notification-bell";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { useCart } from "@/lib/api/cart";
 import { useMe } from "@/lib/api/queries";
 import { useAuth } from "@/lib/auth/auth-provider";
 
 export function SiteHeader() {
   return (
     <header className="sticky top-0 z-40 border-b border-black/5 bg-background/90 backdrop-blur-md">
-      <div className="mx-auto flex h-16 max-w-7xl items-center gap-3 px-4 sm:gap-5 sm:px-6">
-        <Link href="/" aria-label="Kova home" className="shrink-0">
+      <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-5 sm:px-6">
+        <Link href="/" aria-label="Kova home" className="shrink-0 max-[345px]:[&_.font-display]:sr-only">
           <Logo />
         </Link>
         <div className="flex min-w-0 flex-1 justify-center max-md:hidden">
@@ -50,6 +52,9 @@ function Actions() {
   // Admin accounts don't shop or sell: their orders and money tools live in the admin area.
   const admin = roles.includes("ADMIN");
   const ghost = buttonVariants({ variant: "ghost", size: "sm" });
+  // Without its label a button is a 40px circle with the icon in the middle.
+  const item = cn(ghost, "max-lg:w-10 max-lg:px-0 lg:px-3");
+  const sell = buttonVariants({ variant: "sun", size: "sm", className: "ml-1 max-sm:w-10 max-sm:px-0" });
 
   if (session === undefined) return <div className="h-10" />;
   if (!session) {
@@ -67,44 +72,46 @@ function Actions() {
     );
   }
   return (
-    <nav className="flex shrink-0 items-center gap-0.5 sm:gap-1">
+    <nav className="flex shrink-0 items-center sm:gap-1">
       {admin ? (
-        <Link href="/admin" className={ghost} aria-label="Admin">
-          <ShieldCheck data-icon="inline-start" />
+        <Link href="/admin" className={item} aria-label="Admin">
+          <ShieldCheck className="size-5 lg:size-4" />
           <span className="max-lg:sr-only">Admin</span>
         </Link>
       ) : null}
       {admin ? null : (
-        <Link href="/orders" className={ghost} aria-label="Orders">
-          <Package data-icon="inline-start" />
+        <Link href="/orders" className={item} aria-label="Orders">
+          <Package className="size-5 lg:size-4" />
           <span className="max-lg:sr-only">Orders</span>
         </Link>
       )}
+      {admin ? null : <CartLink className={item} />}
       <NotificationBell />
-      <Link href="/account" className={ghost} aria-label="Account">
-        <UserRound data-icon="inline-start" />
+      <Link href="/account" className={item} aria-label="Account">
+        <UserRound className="size-5 lg:size-4" />
         <span className="max-lg:sr-only">Account</span>
       </Link>
       <Button
         variant="ghost"
         size="sm"
+        className="max-xl:w-10 max-xl:px-0 max-sm:hidden"
         aria-label="Sign out"
         onClick={async () => {
           await signOut();
           router.push("/");
         }}
       >
-        <LogOut data-icon="inline-start" />
+        <LogOut />
         <span className="max-xl:sr-only">Sign out</span>
       </Button>
       {admin ? null : roles.includes("VENDOR") ? (
-        <Link href="/seller" className={buttonVariants({ variant: "sun", size: "sm", className: "ml-1" })}>
-          <LayoutDashboard data-icon="inline-start" />
+        <Link href="/seller" className={sell} aria-label="My store">
+          <LayoutDashboard className="size-5 sm:size-4" />
           <span className="max-sm:sr-only">My store</span>
         </Link>
       ) : (
-        <Link href="/account" className={buttonVariants({ variant: "sun", size: "sm", className: "ml-1" })}>
-          <Plus data-icon="inline-start" />
+        <Link href="/account" className={sell} aria-label="Sell">
+          <Plus className="size-5 sm:size-4" />
           <span className="max-sm:sr-only">Sell</span>
         </Link>
       )}
@@ -112,11 +119,24 @@ function Actions() {
   );
 }
 
+function CartLink({ className }: { className: string }) {
+  const units = useCart().data?.units ?? 0;
+  return (
+    <Link href="/cart" className={cn(className, "relative")} aria-label={units ? `Cart, ${units} ${units === 1 ? "item" : "items"}` : "Cart"}>
+      <ShoppingCart className="size-5 lg:size-4" />
+      <span className="max-lg:sr-only">Cart</span>
+      {units ? (
+        <span className="grid h-5 min-w-5 max-lg:absolute max-lg:-top-0.5 max-lg:-right-0.5 max-lg:ring-2 max-lg:ring-background place-items-center rounded-full bg-sun px-1 text-[11px] font-bold text-forest tabular-nums">{units}</span>
+      ) : null}
+    </Link>
+  );
+}
+
 const promises = [
   { icon: BadgeCheck, title: "Verified sellers", body: "Every seller confirms their identity with their BVN before they can list anything." },
   { icon: ShieldCheck, title: "Your money is held", body: "Kova keeps your payment safe and pays the seller only after you confirm delivery." },
   { icon: Truck, title: "Shipped on time, or refunded", body: "If a seller doesn't ship by their date, you get your money back automatically." },
-  { icon: Undo2, title: "Something wrong? Tell us", body: "Report a problem within 48 hours of delivery and the payment stays put while we review it." },
+  { icon: Undo2, title: "Something wrong? Tell us", body: "Report a problem within 24 hours of delivery and the payment stays put while we review it." },
 ];
 
 export function SiteFooter() {
@@ -150,6 +170,7 @@ export function SiteFooter() {
               ["Phones & tablets", "/search?category=phones-tablets"],
               ["Fashion", "/search?category=fashion"],
               ["Your orders", "/orders"],
+              ["Your cart", "/cart"],
             ]}
           />
           <FooterLinks

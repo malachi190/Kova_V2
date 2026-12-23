@@ -57,9 +57,9 @@ class OrderListeners {
     @RabbitListener(queues = "kova." + PAYMENT)
     void onCharge(Message message, Channel channel) throws IOException {
         consumers.handle(PAYMENT, message, channel, envelope -> {
-            UUID orderId = parse(envelope.payload().path("reference").asString(""));
-            if (orderId != null) {
-                orders.confirmPayment(orderId);
+            UUID checkoutId = parse(envelope.payload().path("reference").asString(""));
+            if (checkoutId != null) {
+                orders.confirmCheckout(checkoutId);
             }
         });
     }
@@ -70,9 +70,9 @@ class OrderListeners {
             if (OrderEvents.REFUND_REQUESTED.equals(envelope.type())) {
                 refunds.request(UUID.fromString(envelope.payload().get("orderId").asString()));
             } else {
-                UUID orderId = parse(envelope.payload().path("reference").asString(""));
-                if (orderId != null) {
-                    refunds.check(orderId);
+                UUID checkoutId = parse(envelope.payload().path("reference").asString(""));
+                if (checkoutId != null) {
+                    refunds.checkAll(checkoutId);
                 }
             }
         });

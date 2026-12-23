@@ -53,7 +53,8 @@ public final class ListingDtos {
     public record AttachPhotoRequest(@NotBlank @Size(max = 300) String key) {
     }
 
-    public record Photo(UUID id, String url) {
+    public record Photo(UUID id, String url,
+                        @Schema(description = "Small version for lists; the same as url until it is made") String thumbUrl) {
     }
 
     public record StoreView(UUID id, String name, int completedOrders) {
@@ -87,7 +88,7 @@ public final class ListingDtos {
 
     static ListingCard card(Listing l, ListingService service) {
         return new ListingCard(l.id(), l.title(), l.price().kobo(), l.status(), l.condition(), CategoryRef.of(l.categoryId(), service.categories()), l.city(), l.state(),
-                l.images().isEmpty() ? null : service.imageUrl(l.images().getFirst()), l.publishedAt());
+                l.images().isEmpty() ? null : service.thumbUrl(l.images().getFirst()), l.publishedAt());
     }
 
     static ListingDetail detail(Listing l, ListingService service) {
@@ -95,7 +96,7 @@ public final class ListingDtos {
         return new ListingDetail(l.id(), l.vendorId(), new StoreView(v.id(), v.storeName(), v.completedOrders()),
                 l.title(), l.description(), l.price().kobo(), l.stock(), l.deliveryDays(), l.condition(), CategoryRef.of(l.categoryId(), service.categories()), l.city(),
                 l.state(), l.status(),
-                l.images().stream().map(i -> new Photo(i.id(), service.imageUrl(i))).toList(),
+                l.images().stream().map(i -> new Photo(i.id(), service.imageUrl(i), service.thumbUrl(i))).toList(),
                 l.publishedAt(), l.updatedAt());
     }
 

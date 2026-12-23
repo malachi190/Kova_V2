@@ -15,4 +15,6 @@ public interface UserRepository extends JpaRepository<User, UUID> {
 
     @Query("select count(u) > 0 from User u where u.phone = :phone and u.phoneVerifiedAt is not null and u.id <> :exceptId")
     boolean isPhoneVerifiedByAnother(String phone, UUID exceptId);
+
+    java.util.List<User> findBySuspendedAtIsNotNullOrderBySuspendedAtDesc(org.springframework.data.domain.Limit limit);
 }
