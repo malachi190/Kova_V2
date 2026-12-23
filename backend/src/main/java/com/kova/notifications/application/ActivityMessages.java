@@ -1,6 +1,7 @@
 package com.kova.notifications.application;
 
 import com.kova.catalog.api.CatalogEvents;
+import com.kova.chat.api.ChatEvents;
 import com.kova.disputes.api.DisputeEvents;
 import com.kova.identity.api.IdentityEvents;
 import com.kova.identity.api.UserDirectory;
@@ -68,6 +69,12 @@ public class ActivityMessages {
         }
         if (type.equals(IdentityEvents.SUSPENDED) || type.equals(IdentityEvents.REINSTATED)) {
             return List.of(suspension(type, p));
+        }
+        if (type.equals(ChatEvents.UNREAD)) {
+            String from = p.get("senderName").asString();
+            return List.of(new Message(UUID.fromString(p.get("recipientId").asString()), type, "New message from " + from,
+                    from + " wrote to you about " + p.get("title").asString() + ". Reply in Kova: never share your phone number or pay outside the app.",
+                    "/messages/" + p.get("conversationId").asString(), true, "New message", new LinkedHashMap<>(), "Read and reply", null, null));
         }
         if (type.equals(ReviewEvents.BADGE_EARNED)) {
             return badge(type, p);

@@ -11,6 +11,7 @@ import { ErrorAlert, Field, SubmitButton, formValues } from "@/components/form";
 import { Card, Empty, Facts, Pill, StatusPill } from "@/components/market/bits";
 import { CheckWindow, DeliveryCodeCard, SellerDelivery, ShipForm, shippedHow } from "@/components/market/delivery";
 import { EvidenceUploader } from "@/components/market/evidence-uploader";
+import { MessageButton } from "@/components/market/message-button";
 import { Photo } from "@/components/market/photo";
 import { ReportPerson } from "@/components/market/report-person";
 import { OrderReview } from "@/components/market/reviews";
@@ -171,6 +172,7 @@ export function OrderView({ id, side, returning = false }: { id: string; side: S
           ) : side === "seller" ? (
             <Card className="text-sm text-muted-foreground">The delivery address shows here once the buyer has paid.</Card>
           ) : null}
+          {paid ? <MessageButton orderId={o.id} label={side === "buyer" ? `Message ${o.storeName}` : "Message the buyer"} /> : null}
           {paid ? (
             <ReportPerson
               context="ORDER"

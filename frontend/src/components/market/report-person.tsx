@@ -14,7 +14,7 @@ import { personReportReason, type Schemas } from "@/lib/format";
 
 type Reason = Schemas["ReportPersonRequest"]["reason"];
 
-/** Report a seller, the other side of an order, or a review. Opens in place; an admin decides. */
+/** Report a seller, the other side of an order, a review or a chat. Opens in place; an admin decides. */
 export function ReportPerson({ context, contextId, label, title, className }: {
   context: Schemas["ReportPersonRequest"]["context"];
   contextId: string;
@@ -61,7 +61,11 @@ export function ReportPerson({ context, contextId, label, title, className }: {
         if (!reason) return setError("Pick what's wrong.");
         setBusy(true);
         setError(null);
-        const { error } = await api.POST("/api/v1/reports", { body: { context, contextId, reason, note: note.trim() || undefined } });
+        const details = { reason, note: note.trim() || undefined };
+        const { error } =
+          context === "CHAT"
+            ? await api.POST("/api/v1/conversations/{id}/report", { params: { path: { id: contextId } }, body: details })
+            : await api.POST("/api/v1/reports", { body: { context, contextId, ...details } });
         setBusy(false);
         if (error) return setError(describe(error));
         setSent(true);

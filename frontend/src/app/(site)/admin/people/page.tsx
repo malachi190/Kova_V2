@@ -204,7 +204,14 @@ function Where({ report: r }: { report: Report }) {
       </Link>
     );
   }
-  return <span className="font-semibold">{r.context === "STORE" ? "On their store page" : r.context === "REVIEW" ? "For a review" : "In a chat"}</span>;
+  if (r.context === "CHAT") {
+    return (
+      <Link href={`/admin/chats/${r.contextId}`} className="font-semibold text-primary hover:underline">
+        In a chat
+      </Link>
+    );
+  }
+  return <span className="font-semibold">{r.context === "STORE" ? "On their store page" : "For a review"}</span>;
 }
 
 export default function AdminPeople() {

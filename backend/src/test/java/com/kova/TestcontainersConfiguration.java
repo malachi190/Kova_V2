@@ -37,7 +37,8 @@ public class TestcontainersConfiguration {
 
     @Bean
     GenericContainer<?> mailpitContainer() {
-        return new GenericContainer<>(DockerImageName.parse("axllent/mailpit:latest")).withExposedPorts(1025, 8025);
+        return new GenericContainer<>(DockerImageName.parse("axllent/mailpit:latest")).withExposedPorts(1025, 8025)
+                .withEnv("MP_SMTP_DISABLE_RDNS", "true"); // or every connection waits for a DNS lookup, up to a minute on a bad network
     }
 
     @Bean

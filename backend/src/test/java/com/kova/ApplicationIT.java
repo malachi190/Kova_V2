@@ -48,8 +48,8 @@ class ApplicationIT extends IntegrationTest {
                                              'account_balances', 'listings', 'listing_images', 'orders', 'order_events',
                                              'payment_webhook_events', 'shedlock', 'withdrawals', 'disputes', 'dispute_evidence', 'notifications', 'reconciliation_runs',
                                              'categories', 'listing_reports', 'banned_words', 'order_items', 'cart_items',
-                                             'saved_addresses', 'payout_account_changes', 'reviews', 'vendor_trust', 'user_reports')
+                                             'saved_addresses', 'payout_account_changes', 'reviews', 'vendor_trust', 'user_reports', 'conversations', 'chat_messages')
                         """)
-                .query(Long.class).single()).isEqualTo(34);
+                .query(Long.class).single()).isEqualTo(36);
     }
 }

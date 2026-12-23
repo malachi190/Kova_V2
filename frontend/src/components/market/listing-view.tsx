@@ -7,6 +7,7 @@ import { useState } from "react";
 import { cn } from "cn";
 import { ErrorAlert } from "@/components/form";
 import { Card, Empty, Facts, Pill } from "@/components/market/bits";
+import { MessageButton } from "@/components/market/message-button";
 import { Photo } from "@/components/market/photo";
 import { Rating, TrustedBadge } from "@/components/market/stars";
 import { ReportListing } from "@/components/market/report-listing";
@@ -269,6 +270,7 @@ function BuyBox({ listing }: { listing: Listing }) {
         Buy now
       </Link>
       <AddToCart listing={listing} quantity={qty} />
+      <MessageButton listingId={listing.id} label="Message seller" className="h-12 w-full" />
       <ul className="grid gap-2 text-sm text-muted-foreground">
         <li className="flex gap-2">
           <ShieldCheck className="size-4 shrink-0 text-leaf" aria-hidden />

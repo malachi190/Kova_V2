@@ -106,6 +106,8 @@ kova:
       checkout:   { capacity: 20, period: 10m }      # orders placed per user
       listing-report: { capacity: 10, period: 1h }  # reports per user
       user-report: { capacity: 10, period: 1h }     # reports about people, per user
+      chat-open:  { capacity: 30, period: 1h }       # new conversations per user
+      chat-send:  { capacity: 40, period: 1m }       # messages per user
       review:     { capacity: 20, period: 1h }       # reviews and replies per user
       withdraw:   { capacity: 5,  period: 1h }       # withdrawal requests per seller
       delivery-link: { capacity: 60, period: 10m }   # rider link views per IP

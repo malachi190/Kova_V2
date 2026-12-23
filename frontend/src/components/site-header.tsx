@@ -1,6 +1,6 @@
 "use client";
 
-import { BadgeCheck, LayoutDashboard, LogIn, LogOut, Package, Plus, ShieldCheck, ShoppingCart, Truck, Undo2, UserRound } from "lucide-react";
+import { BadgeCheck, LayoutDashboard, LogIn, LogOut, MessageCircle, Package, Plus, ShieldCheck, ShoppingCart, Truck, Undo2, UserRound } from "lucide-react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { Suspense } from "react";
@@ -10,14 +10,17 @@ import { SearchBar } from "@/components/market/search-bar";
 import { NotificationBell } from "@/components/notification-bell";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useCart } from "@/lib/api/cart";
+import { useChatConnection, useUnreadChats } from "@/lib/api/chat";
 import { useMe } from "@/lib/api/queries";
 import { useAuth } from "@/lib/auth/auth-provider";
 
 export function SiteHeader() {
+  // Signed in, a phone's header holds six buttons: the logo keeps only its mark.
+  const { session } = useAuth();
   return (
     <header className="sticky top-0 z-40 border-b border-black/5 bg-background/90 backdrop-blur-md">
       <div className="mx-auto flex h-16 max-w-7xl items-center gap-2 px-4 sm:gap-5 sm:px-6">
-        <Link href="/" aria-label="Kova home" className="shrink-0 max-[345px]:[&_.font-display]:sr-only">
+        <Link href="/" aria-label="Kova home" className={cn("shrink-0 max-[345px]:[&_.font-display]:sr-only", session && "max-[430px]:[&_.font-display]:sr-only")}>
           <Logo />
         </Link>
         <div className="flex min-w-0 flex-1 justify-center max-md:hidden">
@@ -85,6 +88,7 @@ function Actions() {
           <span className="max-lg:sr-only">Orders</span>
         </Link>
       )}
+      {admin || !me.data ? null : <ChatLink className={item} />}
       {admin ? null : <CartLink className={item} />}
       <NotificationBell />
       <Link href="/account" className={item} aria-label="Account">
@@ -116,6 +120,21 @@ function Actions() {
         </Link>
       )}
     </nav>
+  );
+}
+
+/** Messages, with how many chats have something new. Also keeps the tab's live connection. */
+function ChatLink({ className }: { className: string }) {
+  useChatConnection();
+  const unread = useUnreadChats().data ?? 0;
+  return (
+    <Link href="/messages" className={cn(className, "relative")} aria-label={unread ? `Messages, ${unread} unread` : "Messages"}>
+      <MessageCircle className="size-5 lg:size-4" />
+      <span className="max-lg:sr-only">Messages</span>
+      {unread ? (
+        <span className="grid h-5 min-w-5 max-lg:absolute max-lg:-top-0.5 max-lg:-right-0.5 max-lg:ring-2 max-lg:ring-background place-items-center rounded-full bg-sun px-1 text-[11px] font-bold text-forest tabular-nums">{unread > 9 ? "9+" : unread}</span>
+      ) : null}
+    </Link>
   );
 }
 
@@ -170,6 +189,7 @@ export function SiteFooter() {
               ["Phones & tablets", "/search?category=phones-tablets"],
               ["Fashion", "/search?category=fashion"],
               ["Your orders", "/orders"],
+              ["Messages", "/messages"],
               ["Your cart", "/cart"],
             ]}
           />
