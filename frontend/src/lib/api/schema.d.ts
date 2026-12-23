@@ -12,7 +12,7 @@ export interface paths {
             cookie?: never;
         };
         /** Audit log, newest first. Pass nextCursor back as cursor for the next page. */
-        get: operations["list_6"];
+        get: operations["list_7"];
         put?: never;
         post?: never;
         delete?: never;
@@ -68,6 +68,57 @@ export interface paths {
         put?: never;
         /** Move one place up or down among its siblings. */
         post: operations["move"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/chats/flagged": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Conversations with flagged messages nobody has looked at, longest-waiting first. Only the flagged messages are included. */
+        get: operations["flagged"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/chats/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The last 200 messages of a conversation. Opening it is written to the audit log. */
+        get: operations["get_11"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/chats/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Clear the flags of this conversation, with or without reporting the writers. */
+        post: operations["review"];
         delete?: never;
         options?: never;
         head?: never;
@@ -268,7 +319,7 @@ export interface paths {
             cookie?: never;
         };
         /** Every order, newest first, 50 a page (limit ≤ 100). q = order number, item, delivery name, buyer email or store name. Continue with the returned nextCursor. */
-        get: operations["list_5"];
+        get: operations["list_6"];
         put?: never;
         post?: never;
         delete?: never;
@@ -301,7 +352,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_9"];
+        get: operations["get_10"];
         put?: never;
         post?: never;
         delete?: never;
@@ -369,7 +420,7 @@ export interface paths {
             cookie?: never;
         };
         /** Changes waiting for a decision, oldest first; decided=true: the last 100 decided. */
-        get: operations["list_4"];
+        get: operations["list_5"];
         put?: never;
         post?: never;
         delete?: never;
@@ -556,7 +607,7 @@ export interface paths {
             cookie?: never;
         };
         /** Withdrawals by status (default: waiting for approval), oldest first. */
-        get: operations["list_3"];
+        get: operations["list_4"];
         put?: never;
         post?: never;
         delete?: never;
@@ -776,7 +827,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your cart, grouped by seller, with live prices, stock and fees. */
-        get: operations["get_8"];
+        get: operations["get_9"];
         put?: never;
         post?: never;
         delete?: never;
@@ -827,7 +878,7 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        get: operations["get_7"];
+        get: operations["get_8"];
         put?: never;
         post?: never;
         delete?: never;
@@ -864,6 +915,107 @@ export interface paths {
         put?: never;
         /** After Paystack sends you back: Kova asks Paystack and marks every order paid. Safe to repeat. */
         post: operations["verifyPayment_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Your conversations, latest message first. */
+        get: operations["list_1"];
+        put?: never;
+        /** Open the conversation about a listing or an order; the same one every time. It stays out of the lists until someone writes. */
+        post: operations["open_1"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/unread-count": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["unread_1"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get: operations["get_7"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}/messages": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Messages, newest first; the cursor goes back in time. */
+        get: operations["messages"];
+        put?: never;
+        /** Send a message. If flags come back, tell the sender why staying on Kova keeps them safe. */
+        post: operations["send"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}/read": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post: operations["read"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/conversations/{id}/report": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report the other person. An admin can then read this conversation. */
+        post: operations["report_2"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1135,7 +1287,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your latest 50 notifications and the unread count. */
-        get: operations["list_2"];
+        get: operations["list_3"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1699,7 +1851,7 @@ export interface paths {
             cookie?: never;
         };
         /** Your orders, newest first, 50 a page (limit ≤ 100). Filter with ?status=PAID&status=SHIP_OVERDUE; q = order number, item or buyer's delivery name. Continue with the returned nextCursor. */
-        get: operations["list_1"];
+        get: operations["list_2"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1948,6 +2100,28 @@ export interface components {
             slug: string;
             subcategories: components["schemas"]["AdminCategoryView"][];
         };
+        AdminChat: {
+            buyerName: string;
+            /** Format: uuid */
+            id: string;
+            /** Format: uuid */
+            listingId: string;
+            /** @description Oldest first */
+            messages: components["schemas"]["AdminChatMessage"][];
+            /** Format: uuid */
+            storeId: string;
+            storeName: string;
+            title: string;
+        };
+        AdminChatMessage: {
+            flags: ("PHONE" | "ACCOUNT_NUMBER" | "EMAIL" | "LINK" | "OTHER_APP" | "OUTSIDE_PAYMENT")[];
+            fromSeller: boolean;
+            /** Format: uuid */
+            id: string;
+            /** Format: date-time */
+            sentAt: string;
+            text: string;
+        };
         AdminDisputeView: {
             /** Format: int64 */
             buyerDisputesLost: number;
@@ -2120,6 +2294,21 @@ export interface components {
             slug: string;
             subcategories: components["schemas"]["SubcategoryView"][];
         };
+        ChatMessagePage: {
+            /** @description Newest first */
+            items: components["schemas"]["ChatMessageView"][];
+            nextCursor?: string;
+        };
+        ChatMessageView: {
+            /** @description Contact details or outside payment Kova noticed; show a warning */
+            flags: ("PHONE" | "ACCOUNT_NUMBER" | "EMAIL" | "LINK" | "OTHER_APP" | "OUTSIDE_PAYMENT")[];
+            /** Format: uuid */
+            id: string;
+            mine: boolean;
+            /** Format: date-time */
+            sentAt: string;
+            text: string;
+        };
         CheckoutView: {
             checkoutUrl?: string;
             /** Format: uuid */
@@ -2136,6 +2325,35 @@ export interface components {
             /** Format: int64 */
             expiresInSeconds: number;
             message: string;
+        };
+        ConversationPage: {
+            items: components["schemas"]["ConversationView"][];
+            nextCursor?: string;
+        };
+        ConversationView: {
+            coverUrl?: string;
+            /** Format: uuid */
+            id: string;
+            lastMessage?: string;
+            /** Format: date-time */
+            lastMessageAt?: string;
+            lastMine: boolean;
+            /** Format: uuid */
+            listingId: string;
+            /**
+             * Format: int64
+             * @description Null when the listing is gone
+             */
+            priceKobo?: number;
+            /** @description You are the seller here */
+            selling: boolean;
+            /** Format: uuid */
+            storeId: string;
+            title: string;
+            /** Format: int32 */
+            unread: number;
+            /** @description Store name for the buyer, first name and initial for the seller */
+            withName: string;
         };
         CreateCategoryRequest: {
             /** @description Top level only; one of the icons listed */
@@ -2413,6 +2631,18 @@ export interface components {
             /** Format: int64 */
             unread: number;
         };
+        OpenConversationRequest: {
+            /**
+             * Format: uuid
+             * @description Buyer: ask about this listing
+             */
+            listingId?: string;
+            /**
+             * Format: uuid
+             * @description Or write to the other side of this order
+             */
+            orderId?: string;
+        };
         OpenDisputeRequest: {
             note: string;
             /** Format: uuid */
@@ -2629,6 +2859,11 @@ export interface components {
         ReplyRequest: {
             text: string;
         };
+        ReportChatRequest: {
+            note?: string;
+            /** @enum {string} */
+            reason: "SCAM" | "OFF_KOVA_PAYMENT" | "FAKE_ITEMS" | "ABUSE" | "OTHER" | "LOST_DISPUTES";
+        };
         ReportListingRequest: {
             note?: string;
             /** @enum {string} */
@@ -2677,6 +2912,10 @@ export interface components {
         RespondRequest: {
             note: string;
             photoKeys?: string[];
+        };
+        ReviewChatRequest: {
+            /** @description Also put whoever wrote the flagged messages in the People queue */
+            report: boolean;
         };
         ReviewPage: {
             items: components["schemas"]["ReviewView"][];
@@ -2808,6 +3047,14 @@ export interface components {
             score?: number;
             trusted: boolean;
         };
+        SendChatRequest: {
+            /**
+             * Format: uuid
+             * @description Made by the client; sending it again returns the first message
+             */
+            clientId: string;
+            text: string;
+        };
         SharedCheckout: {
             /** Format: uuid */
             id: string;
@@ -2896,6 +3143,13 @@ export interface components {
             refreshTokenExpiresAt: string;
             tokenType: string;
         };
+        UnreadChats: {
+            /**
+             * Format: int32
+             * @description Conversations with something new
+             */
+            conversations: number;
+        };
         UnreadCount: {
             /** Format: int64 */
             unread: number;
@@ -2975,7 +3229,7 @@ export interface components {
 }
 export type $defs = Record<string, never>;
 export interface operations {
-    list_6: {
+    list_7: {
         parameters: {
             query?: {
                 cursor?: string | null;
@@ -3102,6 +3356,72 @@ export interface operations {
             cookie?: never;
         };
         requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    flagged: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminChat"][];
+                };
+            };
+        };
+    };
+    get_11: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["AdminChat"];
+                };
+            };
+        };
+    };
+    review: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReviewChatRequest"];
+            };
+        };
         responses: {
             /** @description No Content */
             204: {
@@ -3377,7 +3697,7 @@ export interface operations {
             };
         };
     };
-    list_5: {
+    list_6: {
         parameters: {
             query?: {
                 status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;
@@ -3422,7 +3742,7 @@ export interface operations {
             };
         };
     };
-    get_9: {
+    get_10: {
         parameters: {
             query?: never;
             header?: never;
@@ -3514,7 +3834,7 @@ export interface operations {
             };
         };
     };
-    list_4: {
+    list_5: {
         parameters: {
             query?: {
                 decided?: boolean;
@@ -3764,7 +4084,7 @@ export interface operations {
             };
         };
     };
-    list_3: {
+    list_4: {
         parameters: {
             query?: {
                 status?: "AWAITING_APPROVAL" | "QUEUED" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "REJECTED" | "REVERSED";
@@ -4072,7 +4392,7 @@ export interface operations {
             };
         };
     };
-    get_8: {
+    get_9: {
         parameters: {
             query?: never;
             header?: never;
@@ -4164,7 +4484,7 @@ export interface operations {
             };
         };
     };
-    get_7: {
+    get_8: {
         parameters: {
             query?: never;
             header?: never;
@@ -4227,6 +4547,190 @@ export interface operations {
                 content: {
                     "*/*": components["schemas"]["CheckoutView"];
                 };
+            };
+        };
+    };
+    list_1: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationPage"];
+                };
+            };
+        };
+    };
+    open_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["OpenConversationRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    unread_1: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["UnreadChats"];
+                };
+            };
+        };
+    };
+    get_7: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ConversationView"];
+                };
+            };
+        };
+    };
+    messages: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMessagePage"];
+                };
+            };
+        };
+    };
+    send: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SendChatRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ChatMessageView"];
+                };
+            };
+        };
+    };
+    read: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    report_2: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportChatRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
             };
         };
     };
@@ -4672,7 +5176,7 @@ export interface operations {
             };
         };
     };
-    list_2: {
+    list_3: {
         parameters: {
             query?: never;
             header?: never;
@@ -5550,7 +6054,7 @@ export interface operations {
             };
         };
     };
-    list_1: {
+    list_2: {
         parameters: {
             query?: {
                 status?: ("PENDING_PAYMENT" | "PAID" | "EXPIRED" | "CANCELLED" | "SHIP_OVERDUE" | "SHIPPED" | "DELIVERED" | "DISPUTED" | "COMPLETED" | "REFUNDING" | "REFUNDED")[] | null;

@@ -272,6 +272,7 @@ Orders carry their own deadline columns. **Sweeper jobs** pick up due rows with 
 | Reminders | every 15 min | Vendor: "ship soon". Buyer: on the expected delivery date "Got it? Confirm or report"; 4h before the check window ends "Accept or report a problem" |
 | Stuck withdrawals/refunds | every 10 min | Pending too long → query Paystack for the real status |
 | Reconciliation | daily 02:00 | Ledger vs Paystack transactions/transfers + ledger invariants → alert on mismatch |
+| Unread chats | every 1 min | A message unread for 3 min → one bell + email, once until the person reads the chat (§17) |
 | Trust recount | daily 03:30 | Recount every seller's trust record, so orders older than 12 months stop counting (§16) |
 | Cleanup | daily 03:00 | Refresh tokens expired > 1 day, `processed_messages` > 30 days, sent outbox rows > 7 days (OTPs expire by themselves in Redis) |
 | Backup copy | weekly | `pg_dump` → R2 (extra copy beyond Neon's backups). **Deferred to Phase 5** with deployment: there is no production database yet |
@@ -711,6 +712,18 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - Redis pub/sub relay only if running more than one API instance.
 - **Off-app detection:** messages containing phone numbers, account numbers or "WhatsApp"-type keywords show a warning to the sender and are flagged for admin.
 
+**Implemented (Phase 5, 2026-12-23), `com.kova.chat`, ADR 0011:** migration `V24__chat.sql` (`conversations`, `chat_messages`).
+- `POST /api/v1/conversations` with a `listingId` (a buyer asks) or an `orderId` (either side of the order) returns the same conversation every time. It stays out of the lists until someone writes. Sellers can't start a chat with someone who hasn't written or ordered.
+- **Send over HTTP, receive over WebSocket.** `POST /conversations/{id}/messages` (text ≤ 2000, `clientId` makes retries safe, 40 a minute); `GET` for pages back in time; `/read`; `/unread-count`. Live: `/ws`, STOMP, `/user/queue/chat`; the access token is in the CONNECT frame, the socket closes when it expires, only the web origin may connect.
+- Unread counts live on the conversation row, changed in the same transaction as the message (the row is locked, so messages keep their order).
+- Unread for 3 minutes → one bell and email (no message text in it), not repeated until they read the chat.
+- Names shown: the store's name to the buyer, "Tunde B." to the seller. No contact details.
+- **Off-app detection, `domain.ContactDetector`:** phone numbers (also spaced, dotted, in words or with the letter o), 10-digit account numbers, emails, links, other apps, talk of paying outside Kova. The message **is delivered**; the sender sees why to stay on Kova, the reader sees a caution, and it lands in the admin queue. It ignores prices, dates and IMEIs. It guesses: disguises get through and false alarms happen, so it never blocks or punishes.
+- **Admin** `/api/v1/admin/chats/flagged`: only the flagged messages. *Nothing wrong* or *Report the sender* (puts them in People, §16). Reading a whole chat (`/{id}`) is possible and **always audit-logged** (`chat.read-by-admin`).
+- Either person can report the other (§16). A suspended person can't send or receive.
+- Not in v1: photos in chat, typing indicator, "seen" ticks, deleting messages.
+- Web: *Message seller* on listings, *Message …* on orders, `/messages`, `/messages/[id]`, unread count in the header, `/admin/chats`.
+
 ---
 
 ## 18. Frontend
@@ -915,8 +928,8 @@ Owner decisions (2026-12-18): categories are a **two-level** admin-managed tree 
 ### Phase 4: Trust (built, waiting for the owner's browser test)
 Done 2026-12-23 (§16): reviews with replies, trust score, Trusted seller badge, reports about people, account suspension. Defaults chosen while building (weights, badge thresholds, 14-day edit window, private score, 3 lost disputes) are the owner's to change.
 
-### Phase 5: Chat
-- WebSocket/STOMP chat, off-app contact detection and flagging
+### Phase 5: Chat (built, waiting for the owner's browser test) and launch
+Done 2026-12-23 (§17): chat with live updates, off-app contact detection and flagging. **Still to do before launch:**
 - CD to VPS (systemd + Caddy), Grafana Cloud
 
 ---
@@ -933,6 +946,8 @@ Done 2026-12-23 (§16): reviews with replies, trust score, Trusted seller badge,
 - **SMS (owner decision 2026-12-16: later):** Termii + sender ID approval, `SmsSender`, phone verification by code, phone + password sign-in, SMS alerts. Phones are stored unverified until then (`users.phone_verified_at` stays null); when SMS ships, existing users are asked to verify. A phone is unique only once verified (partial index), so unverified numbers can repeat.
 - **Refresh token cleanup:** done, daily cleanup job (§7).
 - **Paystack webhook URL:** set `https://<api host>/api/v1/payments/paystack/webhook` in the Paystack dashboard once deployed (localhost can't receive it; the return page's verify call covers local testing).
+- **Chat in production:** Vercel does not forward WebSockets. Set `NEXT_PUBLIC_KOVA_WS_URL=wss://<api host>/ws` and let Caddy pass `/ws` to the API.
+- **Privacy notice:** tell users that chats are checked for contact details and that staff may read a reported or flagged chat.
 - **R2 CORS:** each web origin (localhost:3000 now, the production domain later) needs a CORS rule on its bucket allowing `PUT` with `content-type`, or browser photo uploads fail.
 - **Receipt font:** receipts print `NGN` because the built-in PDF fonts lack ₦; embed a font with the sign if wanted.
 - **OWASP dependency check (§19):** needs a free NVD API key stored as a GitHub Actions secret; without one the scan is too slow and gets rate-limited. Dependabot is already on.

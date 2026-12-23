@@ -109,6 +109,67 @@
         "required" : [ "hidden", "id", "listings", "name", "slug", "subcategories" ],
         "type" : "object"
       },
+      "AdminChat" : {
+        "properties" : {
+          "buyerName" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "listingId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "messages" : {
+            "description" : "Oldest first",
+            "items" : {
+              "$ref" : "#/components/schemas/AdminChatMessage"
+            },
+            "type" : "array"
+          },
+          "storeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "storeName" : {
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "buyerName", "id", "listingId", "messages", "storeId", "storeName", "title" ],
+        "type" : "object"
+      },
+      "AdminChatMessage" : {
+        "properties" : {
+          "flags" : {
+            "items" : {
+              "enum" : [ "PHONE", "ACCOUNT_NUMBER", "EMAIL", "LINK", "OTHER_APP", "OUTSIDE_PAYMENT" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "fromSeller" : {
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "sentAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "flags", "fromSeller", "id", "sentAt", "text" ],
+        "type" : "object"
+      },
       "AdminDisputeView" : {
         "properties" : {
           "buyerDisputesLost" : {
@@ -567,6 +628,50 @@
         "required" : [ "icon", "liveListings", "name", "slug", "subcategories" ],
         "type" : "object"
       },
+      "ChatMessagePage" : {
+        "properties" : {
+          "items" : {
+            "description" : "Newest first",
+            "items" : {
+              "$ref" : "#/components/schemas/ChatMessageView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "ChatMessageView" : {
+        "properties" : {
+          "flags" : {
+            "description" : "Contact details or outside payment Kova noticed; show a warning",
+            "items" : {
+              "enum" : [ "PHONE", "ACCOUNT_NUMBER", "EMAIL", "LINK", "OTHER_APP", "OUTSIDE_PAYMENT" ],
+              "type" : "string"
+            },
+            "type" : "array"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "mine" : {
+            "type" : "boolean"
+          },
+          "sentAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "text" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "flags", "id", "mine", "sentAt", "text" ],
+        "type" : "object"
+      },
       "CheckoutView" : {
         "properties" : {
           "checkoutUrl" : {
@@ -611,6 +716,72 @@
           }
         },
         "required" : [ "expiresInSeconds", "message" ],
+        "type" : "object"
+      },
+      "ConversationPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ConversationView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "ConversationView" : {
+        "properties" : {
+          "coverUrl" : {
+            "type" : "string"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "lastMessage" : {
+            "type" : "string"
+          },
+          "lastMessageAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "lastMine" : {
+            "type" : "boolean"
+          },
+          "listingId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "priceKobo" : {
+            "description" : "Null when the listing is gone",
+            "format" : "int64",
+            "type" : "integer"
+          },
+          "selling" : {
+            "description" : "You are the seller here",
+            "type" : "boolean"
+          },
+          "storeId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "title" : {
+            "type" : "string"
+          },
+          "unread" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "withName" : {
+            "description" : "Store name for the buyer, first name and initial for the seller",
+            "type" : "string"
+          }
+        },
+        "required" : [ "id", "lastMine", "listingId", "selling", "storeId", "title", "unread", "withName" ],
         "type" : "object"
       },
       "CreateCategoryRequest" : {
@@ -1328,6 +1499,21 @@
         "required" : [ "items", "unread" ],
         "type" : "object"
       },
+      "OpenConversationRequest" : {
+        "properties" : {
+          "listingId" : {
+            "description" : "Buyer: ask about this listing",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "orderId" : {
+            "description" : "Or write to the other side of this order",
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "type" : "object"
+      },
       "OpenDisputeRequest" : {
         "properties" : {
           "note" : {
@@ -1894,6 +2080,21 @@
         "required" : [ "text" ],
         "type" : "object"
       },
+      "ReportChatRequest" : {
+        "properties" : {
+          "note" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "SCAM", "OFF_KOVA_PAYMENT", "FAKE_ITEMS", "ABUSE", "OTHER", "LOST_DISPUTES" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
+        "type" : "object"
+      },
       "ReportListingRequest" : {
         "properties" : {
           "note" : {
@@ -2022,6 +2223,16 @@
           }
         },
         "required" : [ "note" ],
+        "type" : "object"
+      },
+      "ReviewChatRequest" : {
+        "properties" : {
+          "report" : {
+            "description" : "Also put whoever wrote the flagged messages in the People queue",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "report" ],
         "type" : "object"
       },
       "ReviewPage" : {
@@ -2356,6 +2567,22 @@
         "required" : [ "completed", "disputesLost", "onTimePercent", "reviews", "trusted" ],
         "type" : "object"
       },
+      "SendChatRequest" : {
+        "properties" : {
+          "clientId" : {
+            "description" : "Made by the client; sending it again returns the first message",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "text" : {
+            "maxLength" : 2000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "clientId", "text" ],
+        "type" : "object"
+      },
       "SharedCheckout" : {
         "properties" : {
           "id" : {
@@ -2554,6 +2781,17 @@
           }
         },
         "required" : [ "accessToken", "accessTokenExpiresAt", "refreshToken", "refreshTokenExpiresAt", "tokenType" ],
+        "type" : "object"
+      },
+      "UnreadChats" : {
+        "properties" : {
+          "conversations" : {
+            "description" : "Conversations with something new",
+            "format" : "int32",
+            "type" : "integer"
+          }
+        },
+        "required" : [ "conversations" ],
         "type" : "object"
       },
       "UnreadCount" : {
@@ -2774,7 +3012,7 @@
   "paths" : {
     "/api/v1/admin/audit-log" : {
       "get" : {
-        "operationId" : "list_6",
+        "operationId" : "list_7",
         "parameters" : [ {
           "in" : "query",
           "name" : "cursor",
@@ -2971,6 +3209,96 @@
         } ],
         "summary" : "Move one place up or down among its siblings.",
         "tags" : [ "Admin: categories" ]
+      }
+    },
+    "/api/v1/admin/chats/flagged" : {
+      "get" : {
+        "operationId" : "flagged",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/AdminChat"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Conversations with flagged messages nobody has looked at, longest-waiting first. Only the flagged messages are included.",
+        "tags" : [ "Chat review" ]
+      }
+    },
+    "/api/v1/admin/chats/{id}" : {
+      "get" : {
+        "operationId" : "get_11",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/AdminChat"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "The last 200 messages of a conversation. Opening it is written to the audit log.",
+        "tags" : [ "Chat review" ]
+      }
+    },
+    "/api/v1/admin/chats/{id}/review" : {
+      "post" : {
+        "operationId" : "review",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReviewChatRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Clear the flags of this conversation, with or without reporting the writers.",
+        "tags" : [ "Chat review" ]
       }
     },
     "/api/v1/admin/disputes" : {
@@ -3353,7 +3681,7 @@
     },
     "/api/v1/admin/orders" : {
       "get" : {
-        "operationId" : "list_5",
+        "operationId" : "list_6",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -3432,7 +3760,7 @@
     },
     "/api/v1/admin/orders/{id}" : {
       "get" : {
-        "operationId" : "get_9",
+        "operationId" : "get_10",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -3565,7 +3893,7 @@
     },
     "/api/v1/admin/payout-changes" : {
       "get" : {
-        "operationId" : "list_4",
+        "operationId" : "list_5",
         "parameters" : [ {
           "in" : "query",
           "name" : "decided",
@@ -3926,7 +4254,7 @@
     },
     "/api/v1/admin/withdrawals" : {
       "get" : {
-        "operationId" : "list_3",
+        "operationId" : "list_4",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -4315,7 +4643,7 @@
     },
     "/api/v1/cart" : {
       "get" : {
-        "operationId" : "get_8",
+        "operationId" : "get_9",
         "responses" : {
           "200" : {
             "content" : {
@@ -4439,7 +4767,7 @@
     },
     "/api/v1/checkouts/{id}" : {
       "get" : {
-        "operationId" : "get_7",
+        "operationId" : "get_8",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -4527,6 +4855,269 @@
         } ],
         "summary" : "After Paystack sends you back: Kova asks Paystack and marks every order paid. Safe to repeat.",
         "tags" : [ "Cart" ]
+      }
+    },
+    "/api/v1/conversations" : {
+      "get" : {
+        "operationId" : "list_1",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 20,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Your conversations, latest message first.",
+        "tags" : [ "Chat" ]
+      },
+      "post" : {
+        "operationId" : "open_1",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/OpenConversationRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Open the conversation about a listing or an order; the same one every time. It stays out of the lists until someone writes.",
+        "tags" : [ "Chat" ]
+      }
+    },
+    "/api/v1/conversations/unread-count" : {
+      "get" : {
+        "operationId" : "unread_1",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/UnreadChats"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "tags" : [ "Chat" ]
+      }
+    },
+    "/api/v1/conversations/{id}" : {
+      "get" : {
+        "operationId" : "get_7",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ConversationView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "tags" : [ "Chat" ]
+      }
+    },
+    "/api/v1/conversations/{id}/messages" : {
+      "get" : {
+        "operationId" : "messages",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 30,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChatMessagePage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Messages, newest first; the cursor goes back in time.",
+        "tags" : [ "Chat" ]
+      },
+      "post" : {
+        "operationId" : "send",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SendChatRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ChatMessageView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Send a message. If flags come back, tell the sender why staying on Kova keeps them safe.",
+        "tags" : [ "Chat" ]
+      }
+    },
+    "/api/v1/conversations/{id}/read" : {
+      "post" : {
+        "operationId" : "read",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "tags" : [ "Chat" ]
+      }
+    },
+    "/api/v1/conversations/{id}/report" : {
+      "post" : {
+        "operationId" : "report_2",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportChatRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Report the other person. An admin can then read this conversation.",
+        "tags" : [ "Chat" ]
       }
     },
     "/api/v1/deliveries/{token}" : {
@@ -5183,7 +5774,7 @@
     },
     "/api/v1/notifications" : {
       "get" : {
-        "operationId" : "list_2",
+        "operationId" : "list_3",
         "responses" : {
           "200" : {
             "content" : {
@@ -6375,7 +6966,7 @@
     },
     "/api/v1/vendor/orders" : {
       "get" : {
-        "operationId" : "list_1",
+        "operationId" : "list_2",
         "parameters" : [ {
           "in" : "query",
           "name" : "status",
@@ -6854,6 +7445,9 @@
     "description" : "Anyone signed in can report a seller, a buyer or a reviewer; admins decide.",
     "name" : "Reports about people"
   }, {
+    "description" : "Buyer and seller, one conversation per listing.",
+    "name" : "Chat"
+  }, {
     "description" : "Money held, released, processing and paid out. ADMIN only.",
     "name" : "Admin: escrow"
   }, {
@@ -6907,6 +7501,9 @@
   }, {
     "description" : "Something wrong with an order: buyer opens, seller responds, Kova decides.",
     "name" : "Disputes"
+  }, {
+    "description" : "Admin: messages with contact details or outside payment.",
+    "name" : "Chat review"
   }, {
     "description" : "Public seller pages.",
     "name" : "Stores"

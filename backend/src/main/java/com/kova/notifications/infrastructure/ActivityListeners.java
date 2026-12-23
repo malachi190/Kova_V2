@@ -1,6 +1,7 @@
 package com.kova.notifications.infrastructure;
 
 import com.kova.catalog.api.CatalogEvents;
+import com.kova.chat.api.ChatEvents;
 import com.kova.disputes.api.DisputeEvents;
 import com.kova.identity.api.IdentityEvents;
 import com.kova.notifications.application.ActivityMessages;
@@ -46,6 +47,7 @@ class ActivityListeners {
             DisputeEvents.OPENED, DisputeEvents.RESPONDED, DisputeEvents.ESCALATED, DisputeEvents.RESOLVED,
             CatalogEvents.TAKEN_DOWN, CatalogEvents.RESTORED, IdentityEvents.PASSWORD_CHANGED,
             IdentityEvents.SUSPENDED, IdentityEvents.REINSTATED, ReviewEvents.POSTED, ReviewEvents.REPLIED, ReviewEvents.BADGE_EARNED,
+            ChatEvents.UNREAD,
             VendorEvents.PAYOUT_CHANGE_REQUESTED, VendorEvents.PAYOUT_CHANGE_APPROVED, VendorEvents.PAYOUT_CHANGE_REJECTED};
 
     private final ConsumerSupport consumers;

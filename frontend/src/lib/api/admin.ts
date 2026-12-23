@@ -138,3 +138,29 @@ export function useReportedPeople(queue: "REPORTED" | "SUSPENDED") {
     },
   });
 }
+
+export function useFlaggedChats() {
+  return useQuery({
+    queryKey: ["admin", "chats", "flagged"],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/chats/flagged");
+      if (error) throw error;
+      return data;
+    },
+  });
+}
+
+/** Opening a whole conversation is written to the audit log, so it isn't refetched on its own. */
+export function useAdminChat(id: string) {
+  return useQuery({
+    queryKey: ["admin", "chats", id],
+    staleTime: Infinity,
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/chats/{id}", { params: { path: { id } } });
+      if (error) throw error;
+      return data;
+    },
+  });
+}

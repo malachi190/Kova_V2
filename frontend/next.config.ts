@@ -21,7 +21,11 @@ const nextConfig: NextConfig = {
   // The browser calls /api/v1/* on this origin and Next forwards it to Spring: one origin, no CORS.
   // Sign-in, refresh and sign-out go through the BFF route handlers in src/app/api/auth instead.
   async rewrites() {
-    return [{ source: "/api/v1/:path*", destination: `${KOVA_API_URL}/api/v1/:path*` }];
+    return [
+      { source: "/api/v1/:path*", destination: `${KOVA_API_URL}/api/v1/:path*` },
+      // Live chat (WebSocket). Vercel doesn't forward these: there, set NEXT_PUBLIC_KOVA_WS_URL to the API's own address.
+      { source: "/ws", destination: `${KOVA_API_URL}/ws` },
+    ];
   },
 };
 

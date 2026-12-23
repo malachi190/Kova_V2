@@ -378,3 +378,24 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** suspending revokes every refresh token, so the longest anyone can linger is 15 minutes, and the actions that matter (publishing) check the account anyway. Listings are paused by the worker through an event, so identity doesn't need to know the catalog exists.
 - **Keywords to research:** `JWT revocation`, `short-lived access tokens`, `token denylist`, `domain events`, `separation of modules`
 - **Interview angle:** "I accept a 15-minute window instead of a database lookup on every request, and guard the few actions where that window would hurt."
+
+
+## Phase 5 · Chat
+
+### WebSockets and STOMP
+- **What it is:** normal web requests are one question, one answer. A *WebSocket* stays open so the server can speak first. It only carries raw text, so *STOMP* adds a small language on top: CONNECT, SUBSCRIBE to an address, MESSAGE.
+- **How Kova uses it:** the server pushes to `/user/queue/chat`, an address Spring turns into "every open tab of this person". Sending a message is still a normal API call, so validation, rate limits and errors work as everywhere else. The token travels in the CONNECT frame because browsers can't add headers to a WebSocket and a token in the URL would end up in logs. The socket is cut when the token expires, or a suspended person could keep listening for hours. Pushes are sent *after commit*, so nobody sees a message that was rolled back.
+- **Keywords to research:** `WebSocket handshake / upgrade`, `STOMP`, `server push vs polling vs SSE`, `heartbeats`, `exponential backoff`, `cross-site WebSocket hijacking`, `sticky sessions`, `Redis pub/sub fan-out`
+- **Interview angle:** "The socket is a hint, the database is the truth. If a push is lost, the client refetches on reconnect, so I don't need guaranteed delivery over the socket."
+
+### Idempotency keys made by the client
+- **What it is:** on a bad network the message may be saved but the answer lost. The app can't tell, so it sends again. An id made by the sender lets the server spot the repeat.
+- **How Kova uses it:** each message has a `clientId`; the database allows it once per conversation, and a repeat returns the first message. The page shows the text at once (*optimistic UI*) and offers "Send again" with the same id if it fails.
+- **Keywords to research:** `idempotency key`, `optimistic UI`, `at-least-once + dedupe = effectively once`, `unique constraint as a guard`
+- **Interview angle:** "Retries are only safe if the server can recognise them. The client names the operation, the unique index enforces it."
+
+### Heuristics: precision and recall
+- **What it is:** a rule-based detector makes two kinds of mistakes: missing a real case (low *recall*) and crying wolf (low *precision*). You can't get rid of both, so decide which one hurts more.
+- **How Kova uses it:** the contact check only warns and flags, so a miss is cheap. Too many false alarms would teach people to ignore the warning, so prices, dates and IMEIs are tested to stay quiet. Text is normalised first (full-width digits, "zero eight", the letter o for 0). A person makes any decision that has consequences.
+- **Keywords to research:** `precision vs recall`, `false positive rate`, `text normalization`, `regular expression lookaround`, `catastrophic backtracking (ReDoS)`, `alert fatigue`, `disintermediation in marketplaces`
+- **Interview angle:** "What the system does on a match decides how accurate it must be. Warn-only can guess; auto-ban can't."
