@@ -25,7 +25,7 @@
         <jqwik.version>1.10.2</jqwik.version>
         <bucket4j.version>8.23.0</bucket4j.version>
         <bouncycastle.version>1.87</bouncycastle.version>
-        <awssdk.version>2.59.16</awssdk.version>
+        <awssdk.version>2.61.4</awssdk.version>
         <shedlock.version>7.12.0</shedlock.version>
         <flying-saucer.version>10.8.0</flying-saucer.version>
         <wiremock.version>3.13.2</wiremock.version>
