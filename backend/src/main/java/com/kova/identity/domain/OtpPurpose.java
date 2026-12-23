@@ -9,7 +9,9 @@ public enum OtpPurpose {
     /** Someone who forgot their password proves the email is theirs. Subject: email. */
     PASSWORD_RESET("reset your Kova password"),
     /** Seller confirms a withdrawal to their bank. Subject: user id. */
-    WITHDRAWAL("confirm your withdrawal");
+    WITHDRAWAL("confirm your withdrawal"),
+    /** Seller asks to be paid into another account. Subject: user id. */
+    PAYOUT_CHANGE("change your payout account");
 
     private final String description;
 

@@ -20,6 +20,29 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
     @Query("SELECT o FROM Order o WHERE o.id = :id")
     Optional<Order> lock(UUID id);
 
+    /**
+     * Every order of one payment, locked. Always in id order, so two of these never wait for each other.
+     * Don't load any of them earlier in the same transaction: Hibernate would hand back the old copy.
+     */
+    @Lock(LockModeType.PESSIMISTIC_WRITE)
+    @Query("SELECT o FROM Order o WHERE o.checkoutId = :checkoutId ORDER BY o.id")
+    List<Order> lockCheckout(UUID checkoutId);
+
+    List<Order> findByCheckoutIdOrderById(UUID checkoutId);
+
+    /** The id only, so the order itself isn't loaded before it is locked. */
+    @Query("SELECT o.checkoutId FROM Order o WHERE o.id = :id")
+    Optional<UUID> checkoutIdOf(UUID id);
+
+    interface CheckoutTotal {
+        UUID getCheckoutId();
+        long getOrders();
+        long getTotal();
+    }
+
+    @Query("SELECT o.checkoutId AS checkoutId, count(o) AS orders, sum(o.total) AS total FROM Order o WHERE o.checkoutId IN :ids GROUP BY o.checkoutId")
+    List<CheckoutTotal> checkoutTotals(Collection<UUID> ids);
+
     /** Jobs: lock it unless someone else is working on it right now (then it is picked up next run). */
     @Query(value = "SELECT * FROM orders WHERE id = :id FOR UPDATE SKIP LOCKED", nativeQuery = true)
     Optional<Order> lockIfFree(UUID id);
@@ -28,7 +51,8 @@ public interface OrderRepository extends JpaRepository<Order, UUID> {
 
     List<Order> findByBuyerIdOrderByCreatedAtDesc(UUID buyerId, Limit limit);
 
-    List<Order> findByPaymentFlagIsNotNullAndStatusOrderByUpdatedAtDesc(OrderStatus status, Limit limit);
+    /** Wrong amounts still waiting for an admin, whether or not the order has closed since. */
+    List<Order> findByPaymentFlagIsNotNullAndRefundStatusIsNullOrderByUpdatedAtDesc(Limit limit);
 
     /** Vendor limits (SYSTEM.md §11.2): escrow + unpaid orders still open. */
     @Query("""

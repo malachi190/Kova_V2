@@ -1,6 +1,6 @@
 "use client";
 
-import { AlertTriangle, Banknote, CreditCard, FolderTree, LayoutDashboard, Package, Scale, Vault } from "lucide-react";
+import { AlertTriangle, Banknote, CreditCard, Flag, FolderTree, Landmark, LayoutDashboard, Package, Scale, Vault } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { Suspense, type ReactNode } from "react";
@@ -11,7 +11,9 @@ const tabs = [
   { href: "/admin/escrow", label: "Escrow", icon: Vault },
   { href: "/admin/orders", label: "Orders", icon: Package },
   { href: "/admin/categories", label: "Categories", icon: FolderTree },
+  { href: "/admin/moderation", label: "Moderation", icon: Flag },
   { href: "/admin/withdrawals", label: "Withdrawals", icon: Banknote },
+  { href: "/admin/payout-changes", label: "Payout accounts", icon: Landmark },
   { href: "/admin/disputes", label: "Disputes", icon: AlertTriangle },
   { href: "/admin/payments", label: "Payments", icon: CreditCard },
   { href: "/admin/reconciliation", label: "Reconciliation", icon: Scale },

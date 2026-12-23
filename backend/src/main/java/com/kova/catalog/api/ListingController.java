@@ -80,6 +80,7 @@ class ListingController {
                       @RequestParam(required = false) @Nullable Long maxPriceKobo,
                       @RequestParam(required = false) @Nullable ItemCondition condition,
                       @RequestParam(required = false) @Nullable String state,
+                      @RequestParam(required = false) @Nullable @Parameter(description = "Only this store's listings") UUID store,
                       @RequestParam(defaultValue = "RELEVANCE") ListingSearch.Sort sort,
                       @RequestParam(required = false) @Nullable String cursor,
                       @RequestParam(defaultValue = "24") int limit) {
@@ -96,7 +97,7 @@ class ListingController {
             categoryIds = listings.categories().withChildren(node.get());
         }
         ListingSearch.Result result = search.search(new ListingSearch.Query(q, categoryIds, minPriceKobo, maxPriceKobo,
-                condition, state, sort, cursor == null || cursor.isBlank() ? null : cursor, size));
+                condition, state, sort, cursor == null || cursor.isBlank() ? null : cursor, size, store));
         List<ListingCard> items = listings.byIdsInOrder(result.ids()).stream().map(l -> ListingDtos.card(l, listings)).toList();
         return new SearchPage(items, result.total(), result.nextCursor());
     }

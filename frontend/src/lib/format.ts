@@ -65,6 +65,15 @@ export const toneClass: Record<Tone, string> = {
   muted: "bg-muted text-muted-foreground",
 };
 
+export const reportReason: Record<Schemas["ReportListingRequest"]["reason"], string> = {
+  SCAM: "Looks like a scam",
+  PROHIBITED: "Not allowed on Kova",
+  FAKE: "Fake or copied brand",
+  MISLEADING: "Wrong price, photos or description",
+  OFFENSIVE: "Offensive",
+  OTHER: "Something else",
+};
+
 export const disputeReason: Record<Schemas["DisputeView"]["reason"], string> = {
   NOT_RECEIVED: "I didn't receive it",
   NOT_AS_DESCRIBED: "Not as described",

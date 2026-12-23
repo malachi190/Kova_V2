@@ -44,6 +44,6 @@ class VendorDirectoryService implements VendorDirectory {
         boolean bank = p.bankStatus() == BankStatus.VERIFIED;
         return new VendorSummary(p.id(), p.userId(), p.storeName(), p.canSell(), p.tier() == VendorTier.NEW,
                 p.completedOrders(), bank ? p.recipientCode() : null, bank ? p.bankName() : null,
-                bank ? VendorService.mask(p.accountNumber()) : null, bank ? p.accountName() : null);
+                bank ? VendorService.mask(p.accountNumber()) : null, bank ? p.accountName() : null, p.createdAt());
     }
 }

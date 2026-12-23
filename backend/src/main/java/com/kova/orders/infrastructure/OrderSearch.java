@@ -46,7 +46,7 @@ public class OrderSearch {
             params.put("vendor", q.vendorId());
         }
         if (q.text() != null && !q.text().isBlank()) {
-            where.append(" AND (title ILIKE :like ESCAPE '\\' OR delivery_name ILIKE :like ESCAPE '\\' OR ref ILIKE :like ESCAPE '\\'");
+            where.append(" AND (item_titles ILIKE :like ESCAPE '\\' OR delivery_name ILIKE :like ESCAPE '\\' OR ref ILIKE :like ESCAPE '\\'");
             params.put("like", "%" + literal(q.text().strip()) + "%");
             if (q.alsoBuyer() != null) {
                 where.append(" OR buyer_id = :buyer");

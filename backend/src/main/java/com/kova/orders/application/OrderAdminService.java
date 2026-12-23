@@ -39,7 +39,7 @@ public class OrderAdminService {
     /** Payments that did not match the order total, waiting for a decision. */
     @Transactional(readOnly = true)
     public List<Order> heldPayments() {
-        return orders.findByPaymentFlagIsNotNullAndStatusOrderByUpdatedAtDesc(OrderStatus.PENDING_PAYMENT, Limit.of(100));
+        return orders.findByPaymentFlagIsNotNullAndRefundStatusIsNullOrderByUpdatedAtDesc(Limit.of(100));
     }
 
     @Transactional(readOnly = true)
@@ -52,24 +52,33 @@ public class OrderAdminService {
         return history.of(orderId);
     }
 
-    /** Wrong amount paid: give the buyer back exactly what they paid and close the order. */
+    /**
+     * Wrong amount paid: give the buyer back exactly what they paid and close the order. A cart is one
+     * payment, so the same decision covers all its orders; their shares add up to what was paid.
+     */
     @Transactional
     public Order refundHeldPayment(UUID orderId, UUID adminId, String reason) {
-        Order o = orders.lock(orderId).orElseThrow(OrderService::notFound);
-        if (o.paymentFlag() == null || o.refundStatus() != null) {
+        List<Order> group = orders.lockCheckout(orders.checkoutIdOf(orderId).orElseThrow(OrderService::notFound));
+        Order asked = group.stream().filter(o -> o.id().equals(orderId)).findFirst().orElseThrow(OrderService::notFound);
+        if (asked.paymentFlag() == null || asked.refundStatus() != null) {
             throw KovaException.conflict("NO_HELD_PAYMENT", "This order has no held payment to refund.");
         }
         Instant now = clock.instant();
-        if (o.status() == OrderStatus.PENDING_PAYMENT) {
-            o.moveTo(OrderStatus.CANCELLED, now);
-            orderService.releaseStock(o);
-            history.record(o.id(), OrderStatus.PENDING_PAYMENT, OrderStatus.CANCELLED, Actor.admin(adminId), reason, now);
+        for (Order o : group) {
+            if (o.paymentFlag() == null || o.refundStatus() != null) {
+                continue;
+            }
+            if (o.status() == OrderStatus.PENDING_PAYMENT) {
+                o.moveTo(OrderStatus.CANCELLED, now);
+                orderService.releaseStock(o);
+                history.record(o.id(), OrderStatus.PENDING_PAYMENT, OrderStatus.CANCELLED, Actor.admin(adminId), reason, now);
+            }
+            o.refundPaymentWithoutSale("Payment refunded by Kova: " + reason, now);
+            orderService.publish(OrderEvents.REFUND_REQUESTED, o, reason);
+            audit.record("order.held-payment-refunded", adminId, "order", o.id(), null,
+                    Map.of("paid", o.paidAmount(), "reason", reason));
         }
-        o.refundPaymentWithoutSale("Payment refunded by Kova: " + reason, now);
-        orderService.publish(OrderEvents.REFUND_REQUESTED, o, reason);
-        audit.record("order.held-payment-refunded", adminId, "order", o.id(), null,
-                Map.of("paid", o.paidAmount(), "reason", reason));
-        return o;
+        return asked;
     }
 
     /** A refund Paystack failed: ask again. */

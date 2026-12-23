@@ -9,6 +9,6 @@ public enum ListingStatus {
     PAUSED,
     /** Live but stock is 0. Goes back to ACTIVE when restocked or a reservation is returned. */
     SOLD_OUT,
-    /** Deleted by the seller. Kept for old orders. */
+    /** Deleted by the seller, or taken down by an admin (then {@code takenDownAt} is set). Kept for old orders. */
     REMOVED
 }

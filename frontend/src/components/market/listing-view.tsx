@@ -1,15 +1,18 @@
 "use client";
 
 import { useQuery } from "@tanstack/react-query";
-import { BadgeCheck, ChevronRight, Minus, PackageX, PencilLine, Plus, ShieldCheck, ShoppingBag, Truck } from "lucide-react";
+import { BadgeCheck, Check, ChevronRight, Minus, PackageX, PencilLine, Plus, ShieldCheck, ShoppingBag, ShoppingCart, Truck } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
 import { cn } from "cn";
+import { ErrorAlert } from "@/components/form";
 import { Card, Empty, Facts, Pill } from "@/components/market/bits";
 import { Photo } from "@/components/market/photo";
+import { ReportListing } from "@/components/market/report-listing";
 import { PageLoading } from "@/components/require-auth";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { api } from "@/lib/api/client";
+import { useCart, useSetCartItem } from "@/lib/api/cart";
+import { api, describe } from "@/lib/api/client";
 import { useMe, useVendorProfile } from "@/lib/api/queries";
 import { useAuth } from "@/lib/auth/auth-provider";
 import { conditionLabel, naira, type Schemas } from "@/lib/format";
@@ -44,6 +47,7 @@ export function ListingView({ listing }: { listing: Listing }) {
   const [shown, setShown] = useState(0);
   const photo = listing.photos[shown] ?? listing.photos[0];
   const cat = listing.category;
+  const mine = useIsMine(listing);
   return (
     <div className="mx-auto grid max-w-7xl gap-x-8 gap-y-5 px-4 py-6 sm:px-6 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)] lg:py-8">
       <nav aria-label="Breadcrumb" className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground lg:col-span-2">
@@ -77,7 +81,7 @@ export function ListingView({ listing }: { listing: Listing }) {
                 aria-label={`Photo ${i + 1}`}
                 className={cn("size-18 shrink-0 overflow-hidden rounded-2xl ring-2 ring-transparent transition", i === shown && "ring-primary")}
               >
-                <Photo src={p.url} alt="" className="size-full" />
+                <Photo src={p.thumbUrl} alt="" className="size-full" />
               </button>
             ))}
           </div>
@@ -100,7 +104,9 @@ export function ListingView({ listing }: { listing: Listing }) {
           <div className="flex items-center gap-3">
             <span className="grid size-11 place-items-center rounded-2xl bg-forest font-display font-bold text-sun uppercase">{listing.store.name.charAt(0)}</span>
             <div className="grid">
-              <span className="font-bold">{listing.store.name}</span>
+              <Link href={`/stores/${listing.store.id}`} className="font-bold hover:underline">
+                {listing.store.name}
+              </Link>
               <span className="flex items-center gap-1 text-sm text-muted-foreground">
                 <BadgeCheck className="size-4 text-leaf" aria-hidden /> Verified seller · {listing.store.completedOrders} completed{" "}
                 {listing.store.completedOrders === 1 ? "order" : "orders"}
@@ -120,6 +126,8 @@ export function ListingView({ listing }: { listing: Listing }) {
           <h2 className="text-lg font-bold">About this item</h2>
           <p className="whitespace-pre-line text-foreground/85">{listing.description}</p>
         </section>
+
+        {mine ? null : <ReportListing listingId={listing.id} />}
       </div>
     </div>
   );
@@ -133,12 +141,60 @@ const statusText: Record<Listing["status"], string> = {
   REMOVED: "Removed",
 };
 
+/** Is the signed-in person the seller of this listing? */
+function useIsMine(listing: Listing) {
+  const me = useMe();
+  const store = useVendorProfile(me.data?.roles.includes("VENDOR") ?? false);
+  return !!store.data && store.data.id === listing.vendorId;
+}
+
+function AddToCart({ listing, quantity }: { listing: Listing; quantity: number }) {
+  const { session } = useAuth();
+  const cart = useCart();
+  const setItem = useSetCartItem();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const inCart = cart.data?.sellers.flatMap((s) => s.items).find((i) => i.listingId === listing.id)?.quantity ?? 0;
+  const outline = buttonVariants({ variant: "outline", size: "lg", className: "w-full" });
+
+  if (!session) {
+    return (
+      <Link href={`/login?next=${encodeURIComponent(`/listings/${listing.id}`)}`} className={outline}>
+        <ShoppingCart data-icon="inline-start" /> Add to cart
+      </Link>
+    );
+  }
+  if (inCart === quantity) {
+    return (
+      <Link href="/cart" className={outline}>
+        <Check data-icon="inline-start" /> In your cart. Go to cart
+      </Link>
+    );
+  }
+  return (
+    <>
+      <Button
+        variant="outline"
+        size="lg"
+        className="w-full"
+        disabled={busy}
+        onClick={async () => {
+          setBusy(true);
+          const problem = await setItem(listing.id, quantity);
+          setBusy(false);
+          setError(problem ? describe(problem) : null);
+        }}
+      >
+        <ShoppingCart data-icon="inline-start" /> {inCart ? `Change to ${quantity} in cart` : "Add to cart"}
+      </Button>
+      <ErrorAlert message={error} />
+    </>
+  );
+}
+
 function BuyBox({ listing }: { listing: Listing }) {
   const { session } = useAuth();
-  const me = useMe();
-  const isVendor = me.data?.roles.includes("VENDOR") ?? false;
-  const store = useVendorProfile(isVendor);
-  const mine = !!store.data && store.data.id === listing.vendorId;
+  const mine = useIsMine(listing);
   const [qty, setQty] = useState(1);
   const max = Math.min(10, listing.stock);
   const available = listing.status === "ACTIVE" && listing.stock > 0;
@@ -202,6 +258,7 @@ function BuyBox({ listing }: { listing: Listing }) {
         <ShoppingBag data-icon="inline-start" className="size-5" />
         Buy now
       </Link>
+      <AddToCart listing={listing} quantity={qty} />
       <ul className="grid gap-2 text-sm text-muted-foreground">
         <li className="flex gap-2">
           <ShieldCheck className="size-4 shrink-0 text-leaf" aria-hidden />

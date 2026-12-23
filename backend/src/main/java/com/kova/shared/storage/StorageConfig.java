@@ -1,16 +1,22 @@
 package com.kova.shared.storage;
 
+import java.awt.image.BufferedImage;
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.UncheckedIOException;
 import java.net.URI;
 import java.time.Duration;
 import java.util.Map;
 import java.util.Optional;
 import java.util.concurrent.ConcurrentHashMap;
+import javax.imageio.ImageIO;
 import org.springframework.boot.autoconfigure.condition.ConditionalOnProperty;
 import org.springframework.boot.context.properties.EnableConfigurationProperties;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import software.amazon.awssdk.auth.credentials.AwsBasicCredentials;
 import software.amazon.awssdk.auth.credentials.StaticCredentialsProvider;
+import software.amazon.awssdk.core.sync.RequestBody;
 import software.amazon.awssdk.http.urlconnection.UrlConnectionHttpClient;
 import software.amazon.awssdk.regions.Region;
 import software.amazon.awssdk.services.s3.S3Client;
@@ -74,6 +80,24 @@ class StorageConfig {
             }
 
             @Override
+            public Optional<byte[]> get(String key) {
+                try {
+                    return Optional.of(client.getObjectAsBytes(b -> b.bucket(p.bucket()).key(key)).asByteArray());
+                } catch (S3Exception e) {
+                    if (e.statusCode() == 404) {
+                        return Optional.empty();
+                    }
+                    throw e;
+                }
+            }
+
+            @Override
+            public void put(String key, byte[] bytes, String contentType) {
+                client.putObject(b -> b.bucket(p.bucket()).key(key).contentType(contentType)
+                        .cacheControl("public, max-age=31536000, immutable"), RequestBody.fromBytes(bytes));
+            }
+
+            @Override
             public void delete(String key) {
                 client.deleteObject(b -> b.bucket(p.bucket()).key(key));
             }
@@ -89,6 +113,7 @@ class StorageConfig {
     @ConditionalOnProperty(name = "kova.storage.provider", havingValue = "simulated", matchIfMissing = true)
     ObjectStorage simulatedStorage() {
         Map<String, Boolean> deleted = new ConcurrentHashMap<>();
+        Map<String, byte[]> stored = new ConcurrentHashMap<>();
         return new ObjectStorage() {
             @Override
             public Upload presignUpload(String key, String contentType) {
@@ -105,7 +130,19 @@ class StorageConfig {
             }
 
             @Override
+            public Optional<byte[]> get(String key) {
+                return deleted.containsKey(key) ? Optional.empty() : Optional.of(stored.computeIfAbsent(key, k -> samplePhoto()));
+            }
+
+            @Override
+            public void put(String key, byte[] bytes, String contentType) {
+                deleted.remove(key);
+                stored.put(key, bytes);
+            }
+
+            @Override
             public void delete(String key) {
+                stored.remove(key);
                 deleted.put(key, true);
             }
 
@@ -114,5 +151,16 @@ class StorageConfig {
                 return "https://storage.simulated.kova.local/" + key;
             }
         };
+    }
+
+    /** Uploads never reach the simulator, so every photo in it is this blank 1600×1200 JPEG. */
+    private static byte[] samplePhoto() {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        try {
+            ImageIO.write(new BufferedImage(1600, 1200, BufferedImage.TYPE_INT_RGB), "jpg", out);
+        } catch (IOException e) {
+            throw new UncheckedIOException(e);
+        }
+        return out.toByteArray();
     }
 }

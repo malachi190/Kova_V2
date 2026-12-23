@@ -14,6 +14,10 @@ const nextConfig: NextConfig = {
       },
     },
   },
+  // The service worker must never be cached, or a fix to it could take a day to arrive.
+  async headers() {
+    return [{ source: "/sw.js", headers: [{ key: "Cache-Control", value: "no-cache, no-store, must-revalidate" }] }];
+  },
   // The browser calls /api/v1/* on this origin and Next forwards it to Spring: one origin, no CORS.
   // Sign-in, refresh and sign-out go through the BFF route handlers in src/app/api/auth instead.
   async rewrites() {

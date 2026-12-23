@@ -54,8 +54,8 @@ public class RefundService {
         if (o == null || o.refundStatus() != Order.RefundState.PENDING || o.refundId() != null) {
             return; // nothing to ask, or already asked
         }
-        Refund refund = payments.refund(o.id().toString(), com.kova.shared.money.Money.ofKobo(o.refundAmount()),
-                "Kova order " + o.ref() + ": " + o.closeReason());
+        Refund refund = payments.refund(o.checkoutId().toString(), o.ref(), com.kova.shared.money.Money.ofKobo(o.refundAmount()),
+                o.closeReason());
         tx.executeWithoutResult(s -> {
             Order locked = orders.lock(orderId).orElseThrow();
             if (locked.refundId() == null) {
@@ -78,6 +78,11 @@ public class RefundService {
         }
         Refund refund = payments.refundStatus(o.refundId());
         tx.executeWithoutResult(s -> apply(orders.lock(orderId).orElseThrow(), refund.status()));
+    }
+
+    /** Paystack says a refund on this payment moved, but not whose: check each of its orders still waiting for one. */
+    public void checkAll(UUID checkoutId) {
+        orders.findByCheckoutIdOrderById(checkoutId).forEach(o -> check(o.id()));
     }
 
     private void apply(Order o, RefundStatus status) {

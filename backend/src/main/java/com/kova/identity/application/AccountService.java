@@ -49,6 +49,15 @@ public class AccountService {
         return toAccount(load(userId));
     }
 
+    /** Someone who signed up as a seller has no buyer profile yet; naming themselves creates it. */
+    @Transactional
+    public Account rename(UUID userId, String displayName) {
+        User user = load(userId);
+        buyerProfiles.findById(userId).ifPresentOrElse(p -> p.rename(displayName, clock.instant()),
+                () -> buyerProfiles.saveAndFlush(new BuyerProfile(userId, displayName, clock.instant())));
+        return toAccount(user);
+    }
+
     /**
      * A passwordless buyer adds a password and phone and gets the VENDOR role. Returns fresh tokens,
      * because the current access token still lists the old roles.

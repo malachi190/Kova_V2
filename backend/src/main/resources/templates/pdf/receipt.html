@@ -46,11 +46,11 @@
 
     <table class="lines">
       <tr><th>Item</th><th class="r">Qty</th><th class="r">Price</th><th class="r">Amount</th></tr>
-      <tr>
-        <td th:text="${title}">Item</td>
-        <td class="r" th:text="${quantity}">1</td>
-        <td class="r" th:text="${unitPrice}">NGN 0.00</td>
-        <td class="r" th:text="${price}">NGN 0.00</td>
+      <tr th:each="line : ${lines}">
+        <td th:text="${line.title}">Item</td>
+        <td class="r" th:text="${line.quantity}">1</td>
+        <td class="r" th:text="${line.unitPrice}">NGN 0.00</td>
+        <td class="r" th:text="${line.price}">NGN 0.00</td>
       </tr>
       <tr><td colspan="3">Service fee</td><td class="r" th:text="${serviceFee}">NGN 0.00</td></tr>
       <tr class="total"><td colspan="3">Total paid</td><td class="r" th:text="${total}">NGN 0.00</td></tr>

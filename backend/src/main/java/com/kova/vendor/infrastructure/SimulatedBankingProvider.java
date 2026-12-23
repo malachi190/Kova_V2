@@ -69,8 +69,10 @@ class SimulatedBankingProvider implements BankingProvider {
         }
         return jdbc.sql("""
                         SELECT upper(concat_ws(' ', last_name, first_name, middle_name))
-                        FROM vendor_profiles
-                        WHERE bank_code = :bankCode AND account_number = :accountNumber AND bank_status = 'PENDING'
+                        FROM vendor_profiles p
+                        WHERE (bank_code = :bankCode AND account_number = :accountNumber AND bank_status = 'PENDING')
+                           OR EXISTS (SELECT 1 FROM payout_account_changes c WHERE c.vendor_id = p.id AND c.status = 'PENDING'
+                                      AND c.bank_code = :bankCode AND c.account_number = :accountNumber AND c.account_name IS NULL)
                         LIMIT 1
                         """)
                 .param("bankCode", bankCode)

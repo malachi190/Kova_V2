@@ -1,15 +1,17 @@
 "use client";
 
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowRight, Phone, Store } from "lucide-react";
+import { ArrowRight, LogOut, PencilLine, Phone, Store } from "lucide-react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { ErrorAlert, Field, PasswordField, SubmitButton, formValues } from "@/components/form";
 import { PageLoading, RequireAuth } from "@/components/require-auth";
 import { Button } from "@/components/ui/button";
-import { describe, sessionCall } from "@/lib/api/client";
+import { api, describe, sessionCall } from "@/lib/api/client";
 import { keys, useMe } from "@/lib/api/queries";
 import { useAuth } from "@/lib/auth/auth-provider";
+import { Addresses } from "./addresses";
 
 const roleNames: Record<string, string> = { BUYER: "Buyer", VENDOR: "Seller", ADMIN: "Admin" };
 
@@ -34,7 +36,7 @@ function Account() {
           {name.charAt(0)}
         </span>
         <div className="grid min-w-0 flex-1 gap-1">
-          <h1 className="truncate text-2xl font-bold">{name}</h1>
+          <DisplayName name={name} />
           <p className="truncate text-muted-foreground">{me.email}</p>
           {me.phone ? <p className="text-sm text-muted-foreground">{me.phone}</p> : null}
         </div>
@@ -64,7 +66,66 @@ function Account() {
       ) : me.roles.includes("ADMIN") ? null : (
         <BecomeSeller />
       )}
+
+      {me.roles.includes("ADMIN") ? null : <Addresses />}
+      <SignOut />
     </div>
+  );
+}
+
+/** Phones have no room for this in the header, so it lives here too. */
+function SignOut() {
+  const { signOut } = useAuth();
+  const router = useRouter();
+  return (
+    <Button
+      variant="outline"
+      className="justify-self-center"
+      onClick={async () => {
+        await signOut();
+        router.push("/");
+      }}
+    >
+      <LogOut data-icon="inline-start" /> Sign out
+    </Button>
+  );
+}
+
+function DisplayName({ name }: { name: string }) {
+  const queryClient = useQueryClient();
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  if (!editing) {
+    return (
+      <div className="flex min-w-0 items-center gap-1">
+        <h1 className="truncate text-2xl font-bold">{name}</h1>
+        <Button variant="ghost" size="icon-sm" aria-label="Change your name" onClick={() => setEditing(true)}>
+          <PencilLine />
+        </Button>
+      </div>
+    );
+  }
+  return (
+    <form
+      className="grid gap-2"
+      onSubmit={async (e) => {
+        e.preventDefault();
+        setBusy(true);
+        const { data, error } = await api.PATCH("/api/v1/me", { body: { displayName: formValues(e.currentTarget).displayName } });
+        setBusy(false);
+        if (!data) return setError(describe(error));
+        queryClient.setQueryData(keys.me, data);
+        setEditing(false);
+      }}
+    >
+      <Field id="displayName" label="Your name" defaultValue={name} autoComplete="name" required maxLength={60} autoFocus />
+      <ErrorAlert message={error} />
+      <SubmitButton busy={busy} className="w-auto justify-self-start">
+        Save
+      </SubmitButton>
+    </form>
   );
 }
 

@@ -1,5 +1,6 @@
 package com.kova.notifications.infrastructure;
 
+import com.kova.catalog.api.CatalogEvents;
 import com.kova.disputes.api.DisputeEvents;
 import com.kova.identity.api.IdentityEvents;
 import com.kova.notifications.application.ActivityMessages;
@@ -12,6 +13,7 @@ import com.kova.shared.messaging.ConsumerSupport;
 import com.kova.shared.messaging.MessagingProperties;
 import com.kova.wallet.api.WalletEvents;
 import com.rabbitmq.client.Channel;
+import com.kova.vendor.api.VendorEvents;
 import java.io.IOException;
 import java.util.HashMap;
 import java.util.Map;
@@ -41,7 +43,8 @@ class ActivityListeners {
             WalletEvents.WITHDRAWAL_SUCCEEDED, WalletEvents.WITHDRAWAL_FAILED, WalletEvents.WITHDRAWAL_REJECTED,
             WalletEvents.WITHDRAWAL_REVERSED, WalletEvents.WITHDRAWAL_AWAITING_APPROVAL,
             DisputeEvents.OPENED, DisputeEvents.RESPONDED, DisputeEvents.ESCALATED, DisputeEvents.RESOLVED,
-            IdentityEvents.PASSWORD_CHANGED};
+            CatalogEvents.TAKEN_DOWN, CatalogEvents.RESTORED, IdentityEvents.PASSWORD_CHANGED,
+            VendorEvents.PAYOUT_CHANGE_REQUESTED, VendorEvents.PAYOUT_CHANGE_APPROVED, VendorEvents.PAYOUT_CHANGE_REJECTED};
 
     private final ConsumerSupport consumers;
     private final ActivityMessages messages;

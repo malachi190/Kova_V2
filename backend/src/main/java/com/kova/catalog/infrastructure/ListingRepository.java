@@ -31,5 +31,7 @@ public interface ListingRepository extends JpaRepository<Listing, UUID> {
 
     List<Listing> findByVendorIdAndStatusInOrderByCreatedAtDesc(UUID vendorId, Collection<ListingStatus> statuses);
 
+    List<Listing> findByTakenDownAtIsNotNullOrderByTakenDownAtDesc(Limit limit);
+
     List<Listing> findByIdIn(Collection<UUID> ids);
 }

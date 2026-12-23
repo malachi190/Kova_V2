@@ -7,7 +7,7 @@ import java.time.Instant;
 import java.util.Locale;
 import java.util.UUID;
 
-/** Created at a buyer's first login. Addresses and more come with the marketplace (Phase 3). */
+/** Created at a buyer's first login. Saved addresses are in {@code saved_addresses}. */
 @Entity
 @Table(name = "buyer_profiles")
 public class BuyerProfile {
@@ -43,6 +43,11 @@ public class BuyerProfile {
             name.append(part.substring(0, 1).toUpperCase(Locale.ROOT)).append(part.substring(1).toLowerCase(Locale.ROOT));
         }
         return name.toString();
+    }
+
+    public void rename(String displayName, Instant now) {
+        this.displayName = displayName;
+        this.updatedAt = now;
     }
 
     public UUID userId() {

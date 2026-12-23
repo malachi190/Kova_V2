@@ -11,11 +11,13 @@ import jakarta.persistence.Table;
 import jakarta.persistence.Version;
 import java.time.Duration;
 import java.time.Instant;
+import java.util.List;
 import java.util.UUID;
+import java.util.stream.Collectors;
 import org.jspecify.annotations.Nullable;
 
 /**
- * One "buy now" order. Status changes only through {@link #moveTo}, which checks {@link OrderStatus};
+ * One order from one seller, with its own escrow. Status changes only through {@link #moveTo}, which checks {@link OrderStatus};
  * the service writes the history row, the outbox event and any ledger entry in the same transaction.
  */
 @Entity
@@ -37,11 +39,13 @@ public class Order {
 
     @Id
     private UUID id;
+    private UUID checkoutId;
     private String ref;
     private UUID buyerId;
     private UUID vendorId;
     private UUID listingId;
     private String title;
+    private String itemTitles;
     private long unitPrice;
     private int quantity;
     private long price;
@@ -110,19 +114,29 @@ public class Order {
         // for JPA
     }
 
-    /** A new order with stock already reserved, waiting for payment. */
-    public Order(UUID id, UUID buyerId, UUID vendorId, UUID listingId, String title, Money unitPrice, int quantity,
+    /**
+     * A new order with stock already reserved, waiting for payment.
+     *
+     * @param checkoutId what the buyer pays: shared by the orders of one cart, or this order's own id
+     * @param items      this seller's lines, at least one. Several are summed up on the order itself
+     *                   ("Jacket + 2 more", quantity 1, unit price = price); the lines are kept in order_items
+     */
+    public Order(UUID id, UUID checkoutId, UUID buyerId, UUID vendorId, List<OrderItem> items,
                  Money kovaFee, Money payoutReserve, int feeVersion, int deliveryDays, DeliveryAddress delivery,
                  Instant expiresAt, @Nullable String buyerIp, @Nullable String buyerUserAgent, Instant now) {
+        OrderItem first = items.getFirst();
+        boolean single = items.size() == 1;
         this.id = id;
+        this.checkoutId = checkoutId;
         this.ref = PublicRef.generate().value();
         this.buyerId = buyerId;
         this.vendorId = vendorId;
-        this.listingId = listingId;
-        this.title = title;
-        this.unitPrice = unitPrice.kobo();
-        this.quantity = quantity;
-        this.price = unitPrice.times(quantity).kobo();
+        this.listingId = first.listingId();
+        this.title = single ? first.title() : first.title() + " + " + (items.size() - 1) + " more";
+        this.itemTitles = items.stream().map(OrderItem::title).collect(Collectors.joining("\n"));
+        this.price = items.stream().map(OrderItem::price).reduce(Money.ZERO, Money::plus).kobo();
+        this.unitPrice = single ? first.unitPrice().kobo() : price;
+        this.quantity = single ? first.quantity() : 1;
         this.kovaFee = kovaFee.kobo();
         this.payoutReserve = payoutReserve.kobo();
         this.total = Math.addExact(Math.addExact(price, this.kovaFee), this.payoutReserve);
@@ -315,6 +329,9 @@ public class Order {
     }
 
     public UUID id() { return id; }
+    public UUID checkoutId() { return checkoutId; }
+    /** Paid together with other sellers' orders (a cart), not on its own. */
+    public boolean sharedCheckout() { return !checkoutId.equals(id); }
     public String ref() { return ref; }
     public UUID buyerId() { return buyerId; }
     public UUID vendorId() { return vendorId; }

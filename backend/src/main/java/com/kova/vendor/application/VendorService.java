@@ -180,15 +180,29 @@ public class VendorService {
             throw KovaException.unprocessable("KYC_REQUIRED", "Complete KYC before adding a bank account.");
         }
         if (profile.bankStatus() == BankStatus.VERIFIED) {
-            // Changing the payout account is a classic takeover move; it gets OTP + review with withdrawals (Phase 2).
-            throw KovaException.conflict("BANK_ACCOUNT_SET", "Your payout account is already set. Contact support to change it.");
+            // Changing the payout account is a classic takeover move: see PayoutChangeService.
+            throw KovaException.conflict("BANK_ACCOUNT_SET", "Your payout account is already set. Change it from your store settings.");
         }
-        Bank bank = banking.banks().stream().filter(b -> b.code().equals(bankCode)).findFirst()
-                .orElseThrow(() -> KovaException.badRequest("UNKNOWN_BANK", "Choose a bank from the list."));
+        Bank bank = bank(bankCode);
 
         profile.startBankCheck(bank.code(), bank.name(), accountNumber, clock.instant());
         profiles.flush(); // the simulator reads the pending row; a real provider ignores it
 
+        String accountName = checkedAccountName(profile, bank, accountNumber);
+        String recipient = banking.createTransferRecipient(accountName, bank.code(), accountNumber);
+        profile.bankVerified(accountName, recipient, clock.instant());
+        audit.record("vendor.bank-account-set", "vendor", profile.id(), null,
+                Map.of("bank", bank.name(), "account", mask(accountNumber), "accountName", accountName));
+        return profile;
+    }
+
+    Bank bank(String bankCode) {
+        return banking.banks().stream().filter(b -> b.code().equals(bankCode)).findFirst()
+                .orElseThrow(() -> KovaException.badRequest("UNKNOWN_BANK", "Choose a bank from the list."));
+    }
+
+    /** The account's name at the bank; refused unless it matches the seller's verified name. */
+    String checkedAccountName(VendorProfile profile, Bank bank, String accountNumber) {
         String accountName = banking.resolveAccountName(bank.code(), accountNumber)
                 .orElseThrow(() -> KovaException.unprocessable("ACCOUNT_NOT_FOUND",
                         "We could not find that account at " + bank.name() + "."));
@@ -196,11 +210,7 @@ public class VendorService {
             throw KovaException.unprocessable("ACCOUNT_NAME_MISMATCH",
                     "The account is in the name \"" + accountName + "\", which does not match your verified name.");
         }
-        String recipient = banking.createTransferRecipient(accountName, bank.code(), accountNumber);
-        profile.bankVerified(accountName, recipient, clock.instant());
-        audit.record("vendor.bank-account-set", "vendor", profile.id(), null,
-                Map.of("bank", bank.name(), "account", mask(accountNumber), "accountName", accountName));
-        return profile;
+        return accountName;
     }
 
     public java.util.List<Bank> banks() {

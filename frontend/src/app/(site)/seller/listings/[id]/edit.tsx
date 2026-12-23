@@ -132,7 +132,7 @@ export function EditListing({ id }: { id: string }) {
         <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
           {l.photos.map((p, i) => (
             <div key={p.id} className={cn("group relative aspect-square overflow-hidden rounded-2xl", i === 0 && "ring-3 ring-sun")}>
-              <Photo src={p.url} alt={`Photo ${i + 1}`} className="size-full" />
+              <Photo src={p.thumbUrl} alt={`Photo ${i + 1}`} className="size-full" />
               <div className="absolute inset-x-1 bottom-1 flex justify-end gap-1">
                 {i > 0 ? (
                   <Button size="icon-sm" variant="outline" aria-label="Make cover" onClick={() => act("cover", () => api.POST("/api/v1/vendor/listings/{id}/photos/{photoId}/cover", { params: { path: { id, photoId: p.id } } }))}>
