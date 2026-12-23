@@ -357,3 +357,24 @@ Concepts used while building Kova, in plain language, with pointers into the cod
 - **How Kova uses it:** the worker keeps one file, `offline.html`, and shows it when a page can't load. It deliberately stores no pages or API answers: stale prices or another person's orders on a shared phone are worse than an honest "you're offline". `sw.js` is sent with `no-cache`, because an old worker stuck in browsers is very hard to fix.
 - **Keywords to research:** `web app manifest`, `maskable icons`, `service worker lifecycle (install / activate / fetch)`, `skipWaiting and clients.claim`, `cache-first vs network-first`, `Workbox`
 - **Interview angle:** "Offline support is a product decision. For a shop with live stock and escrow I chose network-only with a fallback page, not cached data."
+
+
+## Phase 4 · Trust
+
+### Ratings with little data (Bayesian average)
+- **What it is:** a plain average lies when there are few votes: one 5-star review beats a hundred that average 4.8. A *Bayesian average* mixes in a few imaginary neutral votes, which matter a lot at first and fade as real ones arrive.
+- **How Kova uses it:** the trust score adds five imaginary 4-star reviews before averaging, gives no score at all before 5 completed orders, and the badge has minimums for every part, so a brilliant average can't hide late shipping. The public still sees the honest plain average next to the number of reviews.
+- **Keywords to research:** `Bayesian average`, `cold start problem`, `Wilson score interval`, `reputation systems`, `Goodhart's law`
+- **Interview angle:** "I separate what's shown (plain average and count) from what decides (smoothed score with minimums). One bad review shouldn't end a new seller, and one good one shouldn't crown them."
+
+### Derived data: recount, don't increment
+- **What it is:** a stored total can be kept by adding 1 at each event, or by counting again from the source. Adding is fast, but one repeated, lost or reordered message makes it wrong forever.
+- **How Kova uses it:** messages can arrive twice, so the worker recounts the seller's last 12 months from orders, disputes and reviews every time (an *idempotent* job). A Postgres *advisory lock* per seller makes two recounts take turns, so an older count can't overwrite a newer one. A nightly recount lets old orders fall out of the window. If the table were lost, it could be rebuilt.
+- **Keywords to research:** `derived data / read model`, `idempotent consumer`, `pg_advisory_xact_lock`, `eventual consistency`, `materialized view`, `lost update`
+- **Interview angle:** "I treat the score as a cache of facts that live elsewhere. Recounting costs a few indexed queries and removes a whole class of drift bugs."
+
+### Suspending an account when tokens can't be recalled
+- **What it is:** a self-contained access token (JWT) stays valid until it expires; the server doesn't ask the database about it on each request. So "sign out everywhere" really means "no new tokens".
+- **How Kova uses it:** suspending revokes every refresh token, so the longest anyone can linger is 15 minutes, and the actions that matter (publishing) check the account anyway. Listings are paused by the worker through an event, so identity doesn't need to know the catalog exists.
+- **Keywords to research:** `JWT revocation`, `short-lived access tokens`, `token denylist`, `domain events`, `separation of modules`
+- **Interview angle:** "I accept a 15-minute window instead of a database lookup on every request, and guard the few actions where that window would hurt."

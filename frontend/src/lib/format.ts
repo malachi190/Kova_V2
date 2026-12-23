@@ -74,6 +74,15 @@ export const reportReason: Record<Schemas["ReportListingRequest"]["reason"], str
   OTHER: "Something else",
 };
 
+export const personReportReason: Record<Schemas["ReportPersonRequest"]["reason"], string> = {
+  SCAM: "Trying to scam people",
+  OFF_KOVA_PAYMENT: "Asked for payment outside Kova",
+  FAKE_ITEMS: "Sells fake items",
+  ABUSE: "Rude or threatening",
+  OTHER: "Something else",
+  LOST_DISPUTES: "Lost several disputes",
+};
+
 export const disputeReason: Record<Schemas["DisputeView"]["reason"], string> = {
   NOT_RECEIVED: "I didn't receive it",
   NOT_AS_DESCRIBED: "Not as described",

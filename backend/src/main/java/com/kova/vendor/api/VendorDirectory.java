@@ -11,7 +11,7 @@ public interface VendorDirectory {
 
     /**
      * @param id            vendor profile id (what listings, orders and ledger accounts refer to)
-     * @param canSell       KYC verified: may publish listings
+     * @param canSell       KYC verified and not suspended: may publish listings
      * @param newTier       tier NEW: order limits apply (SYSTEM.md §11.2)
      * @param since         when the store was opened
      * @param recipientCode Paystack transfer recipient; null until the payout account is verified

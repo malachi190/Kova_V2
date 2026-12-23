@@ -1,5 +1,6 @@
 package com.kova.vendor.application;
 
+import com.kova.identity.api.UserDirectory;
 import com.kova.vendor.api.VendorDirectory;
 import com.kova.vendor.domain.BankStatus;
 import com.kova.vendor.domain.VendorProfile;
@@ -16,21 +17,23 @@ import org.springframework.transaction.annotation.Transactional;
 class VendorDirectoryService implements VendorDirectory {
 
     private final VendorProfileRepository profiles;
+    private final UserDirectory users;
 
-    VendorDirectoryService(VendorProfileRepository profiles) {
+    VendorDirectoryService(VendorProfileRepository profiles, UserDirectory users) {
         this.profiles = profiles;
+        this.users = users;
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<VendorSummary> find(UUID vendorId) {
-        return profiles.findById(vendorId).map(VendorDirectoryService::summary);
+        return profiles.findById(vendorId).map(this::summary);
     }
 
     @Override
     @Transactional(readOnly = true)
     public Optional<VendorSummary> findByUserId(UUID userId) {
-        return profiles.findByUserId(userId).map(VendorDirectoryService::summary);
+        return profiles.findByUserId(userId).map(this::summary);
     }
 
     @Override
@@ -40,9 +43,13 @@ class VendorDirectoryService implements VendorDirectory {
         return profiles.idsByStoreName(literal, Limit.of(limit));
     }
 
-    static VendorSummary summary(VendorProfile p) {
+    private boolean active(UUID userId) {
+        return users.find(userId).map(UserDirectory.UserSummary::active).orElse(false);
+    }
+
+    private VendorSummary summary(VendorProfile p) {
         boolean bank = p.bankStatus() == BankStatus.VERIFIED;
-        return new VendorSummary(p.id(), p.userId(), p.storeName(), p.canSell(), p.tier() == VendorTier.NEW,
+        return new VendorSummary(p.id(), p.userId(), p.storeName(), p.canSell() && active(p.userId()), p.tier() == VendorTier.NEW,
                 p.completedOrders(), bank ? p.recipientCode() : null, bank ? p.bankName() : null,
                 bank ? VendorService.mask(p.accountNumber()) : null, bank ? p.accountName() : null, p.createdAt());
     }

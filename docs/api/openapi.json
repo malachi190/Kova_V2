@@ -590,6 +590,16 @@
         "required" : [ "id", "orders", "totalKobo" ],
         "type" : "object"
       },
+      "CloseReportsRequest" : {
+        "properties" : {
+          "upheld" : {
+            "description" : "The reports were right, but a suspension isn't needed",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "upheld" ],
+        "type" : "object"
+      },
       "CodeSentResponse" : {
         "properties" : {
           "expiresInSeconds" : {
@@ -944,6 +954,17 @@
           }
         },
         "required" : [ "id", "side", "url" ],
+        "type" : "object"
+      },
+      "HideReviewRequest" : {
+        "properties" : {
+          "reason" : {
+            "maxLength" : 300,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "Item" : {
@@ -1390,6 +1411,19 @@
         "required" : [ "items" ],
         "type" : "object"
       },
+      "OrderReviewView" : {
+        "properties" : {
+          "canWrite" : {
+            "description" : "You may write or change it now",
+            "type" : "boolean"
+          },
+          "review" : {
+            "$ref" : "#/components/schemas/ReviewView"
+          }
+        },
+        "required" : [ "canWrite" ],
+        "type" : "object"
+      },
       "OrderView" : {
         "properties" : {
           "autoReleaseAt" : {
@@ -1615,6 +1649,42 @@
         "required" : [ "accountNumber", "bankName", "id", "requestedAt", "status" ],
         "type" : "object"
       },
+      "PersonReportView" : {
+        "properties" : {
+          "context" : {
+            "enum" : [ "STORE", "ORDER", "REVIEW", "CHAT" ],
+            "type" : "string"
+          },
+          "contextId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "note" : {
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "SCAM", "OFF_KOVA_PAYMENT", "FAKE_ITEMS", "ABUSE", "OTHER", "LOST_DISPUTES" ],
+            "type" : "string"
+          },
+          "reviewHidden" : {
+            "description" : "For REVIEW: already taken down",
+            "type" : "boolean"
+          },
+          "reviewText" : {
+            "description" : "For REVIEW: what it says",
+            "type" : "string"
+          },
+          "status" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "context", "contextId", "createdAt", "reason", "status" ],
+        "type" : "object"
+      },
       "Photo" : {
         "properties" : {
           "id" : {
@@ -1813,6 +1883,17 @@
         "required" : [ "reason" ],
         "type" : "object"
       },
+      "ReplyRequest" : {
+        "properties" : {
+          "text" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          }
+        },
+        "required" : [ "text" ],
+        "type" : "object"
+      },
       "ReportListingRequest" : {
         "properties" : {
           "note" : {
@@ -1826,6 +1907,75 @@
           }
         },
         "required" : [ "reason" ],
+        "type" : "object"
+      },
+      "ReportPersonRequest" : {
+        "properties" : {
+          "context" : {
+            "description" : "Where you met them: STORE, ORDER or REVIEW",
+            "enum" : [ "STORE", "ORDER", "REVIEW", "CHAT" ],
+            "type" : "string"
+          },
+          "contextId" : {
+            "description" : "The store, order or review id",
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "note" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "reason" : {
+            "enum" : [ "SCAM", "OFF_KOVA_PAYMENT", "FAKE_ITEMS", "ABUSE", "OTHER", "LOST_DISPUTES" ],
+            "type" : "string"
+          }
+        },
+        "required" : [ "context", "contextId", "reason" ],
+        "type" : "object"
+      },
+      "ReportedPerson" : {
+        "properties" : {
+          "disputesLostAsBuyer" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "disputesLostAsSeller" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "email" : {
+            "type" : "string"
+          },
+          "name" : {
+            "type" : "string"
+          },
+          "reports" : {
+            "items" : {
+              "$ref" : "#/components/schemas/PersonReportView"
+            },
+            "type" : "array"
+          },
+          "storeName" : {
+            "type" : "string"
+          },
+          "suspendedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "suspendedReason" : {
+            "type" : "string"
+          },
+          "userId" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "vendorId" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        },
+        "required" : [ "disputesLostAsBuyer", "disputesLostAsSeller", "email", "name", "reports", "userId" ],
         "type" : "object"
       },
       "RequiredReasonRequest" : {
@@ -1872,6 +2022,59 @@
           }
         },
         "required" : [ "note" ],
+        "type" : "object"
+      },
+      "ReviewPage" : {
+        "properties" : {
+          "items" : {
+            "items" : {
+              "$ref" : "#/components/schemas/ReviewView"
+            },
+            "type" : "array"
+          },
+          "nextCursor" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "items" ],
+        "type" : "object"
+      },
+      "ReviewView" : {
+        "properties" : {
+          "comment" : {
+            "type" : "string"
+          },
+          "createdAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "hidden" : {
+            "description" : "An admin took it down",
+            "type" : "boolean"
+          },
+          "id" : {
+            "format" : "uuid",
+            "type" : "string"
+          },
+          "itemTitle" : {
+            "type" : "string"
+          },
+          "rating" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "repliedAt" : {
+            "format" : "date-time",
+            "type" : "string"
+          },
+          "reply" : {
+            "type" : "string"
+          },
+          "reviewerName" : {
+            "type" : "string"
+          }
+        },
+        "required" : [ "createdAt", "hidden", "id", "itemTitle", "rating", "reviewerName" ],
         "type" : "object"
       },
       "RiderView" : {
@@ -2119,6 +2322,40 @@
         "required" : [ "awaitingPayment", "completed", "disputed", "inTransit", "overdue", "salesLast30DaysKobo", "toShip" ],
         "type" : "object"
       },
+      "SellerTrust" : {
+        "properties" : {
+          "completed" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "disputesLost" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "onTimePercent" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rating" : {
+            "format" : "double",
+            "type" : "number"
+          },
+          "reviews" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "score" : {
+            "description" : "0 to 100; null until 5 completed orders",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "trusted" : {
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "completed", "disputesLost", "onTimePercent", "reviews", "trusted" ],
+        "type" : "object"
+      },
       "SharedCheckout" : {
         "properties" : {
           "id" : {
@@ -2207,6 +2444,38 @@
         "required" : [ "completedOrders", "id", "liveListings", "name", "since" ],
         "type" : "object"
       },
+      "StoreTrust" : {
+        "properties" : {
+          "onTimePercent" : {
+            "description" : "Percent of the last 12 months' orders shipped by their date; null under 5 orders",
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "rating" : {
+            "description" : "Average of all reviews, one decimal; null before the first",
+            "format" : "double",
+            "type" : "number"
+          },
+          "reviews" : {
+            "format" : "int32",
+            "type" : "integer"
+          },
+          "stars" : {
+            "description" : "How many 1-, 2-, 3-, 4- and 5-star reviews",
+            "items" : {
+              "format" : "int32",
+              "type" : "integer"
+            },
+            "type" : "array"
+          },
+          "trusted" : {
+            "description" : "Kova's badge for a strong track record",
+            "type" : "boolean"
+          }
+        },
+        "required" : [ "reviews", "stars", "trusted" ],
+        "type" : "object"
+      },
       "StoreView" : {
         "properties" : {
           "completedOrders" : {
@@ -2238,6 +2507,18 @@
           }
         },
         "required" : [ "liveListings", "name", "slug" ],
+        "type" : "object"
+      },
+      "SuspendRequest" : {
+        "properties" : {
+          "reason" : {
+            "description" : "Shown to the person",
+            "maxLength" : 500,
+            "minLength" : 5,
+            "type" : "string"
+          }
+        },
+        "required" : [ "reason" ],
         "type" : "object"
       },
       "TakeDownRequest" : {
@@ -2456,6 +2737,23 @@
           }
         },
         "required" : [ "accountName", "accountNumber", "amountKobo", "bankName", "createdAt", "id", "status" ],
+        "type" : "object"
+      },
+      "WriteReviewRequest" : {
+        "properties" : {
+          "comment" : {
+            "maxLength" : 1000,
+            "minLength" : 0,
+            "type" : "string"
+          },
+          "rating" : {
+            "format" : "int32",
+            "maximum" : 5,
+            "minimum" : 1,
+            "type" : "integer"
+          }
+        },
+        "required" : [ "rating" ],
         "type" : "object"
       }
     },
@@ -3371,6 +3669,133 @@
         "tags" : [ "Admin: payout accounts" ]
       }
     },
+    "/api/v1/admin/people" : {
+      "get" : {
+        "operationId" : "people",
+        "parameters" : [ {
+          "in" : "query",
+          "name" : "queue",
+          "required" : false,
+          "schema" : {
+            "default" : "REPORTED",
+            "enum" : [ "REPORTED", "SUSPENDED" ],
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "items" : {
+                    "$ref" : "#/components/schemas/ReportedPerson"
+                  },
+                  "type" : "array"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: people with open reports (longest-waiting first), or the suspended ones (latest first). Up to 100.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
+    "/api/v1/admin/people/{userId}/close-reports" : {
+      "post" : {
+        "operationId" : "close",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/CloseReportsRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: close the open reports without suspending.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
+    "/api/v1/admin/people/{userId}/reinstate" : {
+      "post" : {
+        "operationId" : "reinstate",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: lift the suspension. Listings stay paused until the seller puts them back.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
+    "/api/v1/admin/people/{userId}/suspend" : {
+      "post" : {
+        "operationId" : "suspend",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "userId",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/SuspendRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: block the account. Signs them out, takes their listings off sale and closes the reports. Open orders carry on.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
     "/api/v1/admin/reconciliation" : {
       "get" : {
         "operationId" : "recent",
@@ -3425,6 +3850,78 @@
         } ],
         "summary" : "Run the check now, for a Lagos day (default: today so far).",
         "tags" : [ "Admin: reconciliation" ]
+      }
+    },
+    "/api/v1/admin/reviews/{id}/hide" : {
+      "post" : {
+        "operationId" : "hide",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/HideReviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: take a review down. It stops counting.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
+    "/api/v1/admin/reviews/{id}/show" : {
+      "post" : {
+        "operationId" : "show",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Admin: put a review back.",
+        "tags" : [ "Reviews and trust" ]
       }
     },
     "/api/v1/admin/withdrawals" : {
@@ -4401,7 +4898,7 @@
     },
     "/api/v1/listings/{id}/reports" : {
       "post" : {
-        "operationId" : "report",
+        "operationId" : "report_1",
         "parameters" : [ {
           "in" : "path",
           "name" : "id",
@@ -5033,6 +5530,76 @@
         "tags" : [ "Orders" ]
       }
     },
+    "/api/v1/orders/{id}/review" : {
+      "get" : {
+        "operationId" : "ofOrder",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/OrderReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "The review of this order, for its buyer and seller.",
+        "tags" : [ "Reviews and trust" ]
+      },
+      "put" : {
+        "operationId" : "write",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/WriteReviewRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Buyer: review a completed order, or change the review within 14 days.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
     "/api/v1/orders/{id}/verify-payment" : {
       "post" : {
         "operationId" : "verifyPayment",
@@ -5095,6 +5662,31 @@
         "tags" : [ "Disputes" ]
       }
     },
+    "/api/v1/reports" : {
+      "post" : {
+        "operationId" : "report",
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReportPersonRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "204" : {
+            "description" : "No Content"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Report a seller, the other side of an order, or a reviewer. They aren't told.",
+        "tags" : [ "Reports about people" ]
+      }
+    },
     "/api/v1/stores/{id}" : {
       "get" : {
         "operationId" : "get_2",
@@ -5121,6 +5713,78 @@
         },
         "summary" : "A verified seller's store. Their listings: GET /listings/search?store={id}.",
         "tags" : [ "Stores" ]
+      }
+    },
+    "/api/v1/stores/{id}/reviews" : {
+      "get" : {
+        "operationId" : "ofStore",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "cursor",
+          "required" : false,
+          "schema" : {
+            "type" : "string"
+          }
+        }, {
+          "in" : "query",
+          "name" : "limit",
+          "required" : false,
+          "schema" : {
+            "default" : 10,
+            "format" : "int32",
+            "type" : "integer"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewPage"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "A store's reviews, newest first.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
+    "/api/v1/stores/{id}/trust" : {
+      "get" : {
+        "operationId" : "trust",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/StoreTrust"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "summary" : "A store's rating, badge and shipping record.",
+        "tags" : [ "Reviews and trust" ]
       }
     },
     "/api/v1/vendor/bank-account" : {
@@ -6022,6 +6686,69 @@
         "tags" : [ "Vendor" ]
       }
     },
+    "/api/v1/vendor/reviews/{id}/reply" : {
+      "post" : {
+        "operationId" : "reply",
+        "parameters" : [ {
+          "in" : "path",
+          "name" : "id",
+          "required" : true,
+          "schema" : {
+            "format" : "uuid",
+            "type" : "string"
+          }
+        } ],
+        "requestBody" : {
+          "content" : {
+            "application/json" : {
+              "schema" : {
+                "$ref" : "#/components/schemas/ReplyRequest"
+              }
+            }
+          },
+          "required" : true
+        },
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/ReviewView"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Seller: reply once to a review. Everyone sees it.",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
+    "/api/v1/vendor/trust" : {
+      "get" : {
+        "operationId" : "mine_3",
+        "responses" : {
+          "200" : {
+            "content" : {
+              "*/*" : {
+                "schema" : {
+                  "$ref" : "#/components/schemas/SellerTrust"
+                }
+              }
+            },
+            "description" : "OK"
+          }
+        },
+        "security" : [ {
+          "bearer" : [ ]
+        } ],
+        "summary" : "Seller: your own score and what it is made of (last 12 months).",
+        "tags" : [ "Reviews and trust" ]
+      }
+    },
     "/api/v1/vendor/wallet" : {
       "get" : {
         "operationId" : "get_1",
@@ -6124,6 +6851,9 @@
     }
   },
   "tags" : [ {
+    "description" : "Anyone signed in can report a seller, a buyer or a reviewer; admins decide.",
+    "name" : "Reports about people"
+  }, {
     "description" : "Money held, released, processing and paid out. ADMIN only.",
     "name" : "Admin: escrow"
   }, {
@@ -6171,6 +6901,9 @@
   }, {
     "description" : "Browse live listings. Public.",
     "name" : "Listings"
+  }, {
+    "description" : "Reviews of completed orders, and how far a seller can be trusted.",
+    "name" : "Reviews and trust"
   }, {
     "description" : "Something wrong with an order: buyer opens, seller responds, Kova decides.",
     "name" : "Disputes"

@@ -1,9 +1,9 @@
 "use client";
 
-import { AlertTriangle, ArrowRight, Banknote, CircleCheck, CreditCard, Flag, Landmark, Scale, Vault, type LucideIcon } from "lucide-react";
+import { AlertTriangle, ArrowRight, Banknote, CircleCheck, CreditCard, Flag, Landmark, Scale, UserRoundX, Vault, type LucideIcon } from "lucide-react";
 import Link from "next/link";
 import { PageTitle } from "@/components/market/bits";
-import { useAdminDisputes, useAdminWithdrawals, useEscrowOverview, useFailedRefunds, useHeldPayments, useModeration, usePayoutChanges, useReconciliation } from "@/lib/api/admin";
+import { useAdminDisputes, useAdminWithdrawals, useEscrowOverview, useFailedRefunds, useHeldPayments, useModeration, usePayoutChanges, useReconciliation, useReportedPeople } from "@/lib/api/admin";
 import { day, naira } from "@/lib/format";
 import { AdminOnly } from "@/components/gates";
 
@@ -14,6 +14,7 @@ function AdminHomeContent() {
   const held = useHeldPayments();
   const failed = useFailedRefunds();
   const reported = useModeration("REPORTED");
+  const people = useReportedPeople("REPORTED");
   const recon = useReconciliation();
   const last = recon.data?.[0];
   return (
@@ -25,6 +26,7 @@ function AdminHomeContent() {
         <Tile href="/admin/payout-changes" icon={Landmark} count={payouts.data?.length} label="payout accounts to review" />
         <Tile href="/admin/disputes" icon={AlertTriangle} count={disputes.data?.length} label="disputes to decide" />
         <Tile href="/admin/moderation" icon={Flag} count={reported.data?.length} label="reported listings to check" />
+        <Tile href="/admin/people" icon={UserRoundX} count={people.data?.length} label="reported people to check" />
         <Tile href="/admin/payments" icon={CreditCard} count={(held.data?.length ?? 0) + (failed.data?.length ?? 0)} label="payments or refunds stuck" />
         <Link href="/admin/reconciliation" className="flex items-center gap-4 rounded-3xl bg-card p-5 ring-1 ring-black/5 hover:bg-mint/40">
           <span className={`grid size-12 place-items-center rounded-2xl ${!last ? "bg-muted" : last.status === "OK" ? "bg-mint text-forest" : "bg-destructive/10 text-destructive"}`}>

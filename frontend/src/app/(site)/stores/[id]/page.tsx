@@ -1,14 +1,17 @@
-import { BadgeCheck, CalendarDays, PackageCheck, PackageSearch, Search, Store as StoreIcon, Tag } from "lucide-react";
+import { BadgeCheck, CalendarDays, PackageCheck, PackageSearch, Search, Star, Store as StoreIcon, Tag, Truck } from "lucide-react";
 import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { cn } from "cn";
 import { Empty } from "@/components/market/bits";
 import { ListingGridSkeleton } from "@/components/market/listing-card";
+import { ReportPerson } from "@/components/market/report-person";
+import { StoreReviews } from "@/components/market/reviews";
+import { TrustedBadge } from "@/components/market/stars";
 import { SearchResults, type SearchQuery } from "@/components/market/search-results";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { search, store } from "@/lib/server/public-api";
+import { search, store, storeReviews, storeTrust } from "@/lib/server/public-api";
 
 type Sort = NonNullable<SearchQuery["sort"]>;
 const sorts: [Sort, string][] = [
@@ -38,7 +41,12 @@ async function Storefront({ params, searchParams }: Pick<PageProps<"/stores/[id]
   const sp = await searchParams;
   const q = typeof sp.q === "string" ? sp.q.trim().slice(0, 100) : "";
   const sort = sorts.find(([s]) => s === sp.sort)?.[0] ?? "NEWEST";
-  const [s, first] = await Promise.all([store(id), search({ store: id, q: q || undefined, sort, limit: "20" })]);
+  const [s, first, trust, reviews] = await Promise.all([
+    store(id),
+    search({ store: id, q: q || undefined, sort, limit: "20" }),
+    storeTrust(id),
+    storeReviews(id),
+  ]);
   if (!s) {
     return (
       <Empty icon={StoreIcon} title="Store not found">
@@ -58,9 +66,20 @@ async function Storefront({ params, searchParams }: Pick<PageProps<"/stores/[id]
           {s.name.charAt(0)}
         </span>
         <div className="grid min-w-0 flex-1 gap-2">
-          <h1 className="text-[26px] font-bold break-words sm:text-[34px]">{s.name}</h1>
+          <div className="flex flex-wrap items-center gap-3">
+            <h1 className="text-[26px] font-bold break-words sm:text-[34px]">{s.name}</h1>
+            {trust?.trusted ? <TrustedBadge /> : null}
+          </div>
           <ul className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-white/85">
             <Fact icon={BadgeCheck}>Identity verified</Fact>
+            {trust?.rating != null ? (
+              <Fact icon={Star}>
+                <a href="#reviews" className="hover:underline">
+                  {trust.rating.toFixed(1)} from {trust.reviews.toLocaleString()} {trust.reviews === 1 ? "review" : "reviews"}
+                </a>
+              </Fact>
+            ) : null}
+            {trust?.onTimePercent != null ? <Fact icon={Truck}>{trust.onTimePercent}% shipped on time</Fact> : null}
             <Fact icon={PackageCheck}>
               {s.completedOrders.toLocaleString()} completed {s.completedOrders === 1 ? "order" : "orders"}
             </Fact>
@@ -105,6 +124,9 @@ async function Storefront({ params, searchParams }: Pick<PageProps<"/stores/[id]
           )}
         </Empty>
       )}
+
+      {trust && reviews ? <StoreReviews storeId={id} storeName={s.name} trust={trust} first={reviews} /> : null}
+      <ReportPerson context="STORE" contextId={id} label="Report this seller" title={`What's wrong with ${s.name}?`} />
     </>
   );
 }

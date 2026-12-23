@@ -34,4 +34,13 @@ public interface ListingRepository extends JpaRepository<Listing, UUID> {
     List<Listing> findByTakenDownAtIsNotNullOrderByTakenDownAtDesc(Limit limit);
 
     List<Listing> findByIdIn(Collection<UUID> ids);
+
+    /** Takes a suspended seller's listings off sale. They stay paused after reinstatement, for the seller to check. */
+    @org.springframework.data.jpa.repository.Modifying
+    @Query("""
+            UPDATE Listing l SET l.status = com.kova.catalog.domain.ListingStatus.PAUSED, l.updatedAt = :now, l.version = l.version + 1
+            WHERE l.vendorId = :vendorId
+              AND l.status IN (com.kova.catalog.domain.ListingStatus.ACTIVE, com.kova.catalog.domain.ListingStatus.SOLD_OUT)
+            """)
+    int pauseAll(UUID vendorId, Instant now);
 }

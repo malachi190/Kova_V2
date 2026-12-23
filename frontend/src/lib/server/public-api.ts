@@ -24,6 +24,11 @@ export const listing = (id: string) =>
 export const store = (id: string) =>
   /^[0-9a-f-]{36}$/i.test(id) ? get<Schemas["StorePage"]>(`/api/v1/stores/${id}`) : Promise.resolve(null);
 
+export const storeTrust = (id: string) =>
+  /^[0-9a-f-]{36}$/i.test(id) ? get<Schemas["StoreTrust"]>(`/api/v1/stores/${id}/trust`) : Promise.resolve(null);
+export const storeReviews = (id: string) =>
+  /^[0-9a-f-]{36}$/i.test(id) ? get<Schemas["ReviewPage"]>(`/api/v1/stores/${id}/reviews?limit=10`) : Promise.resolve(null);
+
 /** Search, with the page's query string passed through (only known keys). */
 export function search(params: Record<string, string | undefined>) {
   const keys = ["q", "category", "minPriceKobo", "maxPriceKobo", "condition", "state", "sort", "limit", "store"];

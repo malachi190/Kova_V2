@@ -8,6 +8,7 @@ import com.kova.notifications.application.EmailSender;
 import com.kova.notifications.application.EmailTemplates;
 import com.kova.notifications.application.InAppNotifications;
 import com.kova.orders.api.OrderEvents;
+import com.kova.reviews.api.ReviewEvents;
 import com.kova.shared.messaging.ConsumerQueues;
 import com.kova.shared.messaging.ConsumerSupport;
 import com.kova.shared.messaging.MessagingProperties;
@@ -44,6 +45,7 @@ class ActivityListeners {
             WalletEvents.WITHDRAWAL_REVERSED, WalletEvents.WITHDRAWAL_AWAITING_APPROVAL,
             DisputeEvents.OPENED, DisputeEvents.RESPONDED, DisputeEvents.ESCALATED, DisputeEvents.RESOLVED,
             CatalogEvents.TAKEN_DOWN, CatalogEvents.RESTORED, IdentityEvents.PASSWORD_CHANGED,
+            IdentityEvents.SUSPENDED, IdentityEvents.REINSTATED, ReviewEvents.POSTED, ReviewEvents.REPLIED, ReviewEvents.BADGE_EARNED,
             VendorEvents.PAYOUT_CHANGE_REQUESTED, VendorEvents.PAYOUT_CHANGE_APPROVED, VendorEvents.PAYOUT_CHANGE_REJECTED};
 
     private final ConsumerSupport consumers;

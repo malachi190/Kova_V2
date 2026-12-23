@@ -62,6 +62,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 @EnableConfigurationProperties(OrderProperties.class)
 public class OrderService implements Orders {
 
+    /** How {@code close_reason} starts when a seller cancels; counted against them ({@code SellerRecords}). */
+    public static final String CANCELLED_BY_SELLER = "Cancelled by the seller: ";
+
     private static final Logger log = LoggerFactory.getLogger(OrderService.class);
 
     private final OrderRepository orders;
@@ -387,7 +390,7 @@ public class OrderService implements Orders {
         if (o.status() != OrderStatus.PAID && o.status() != OrderStatus.SHIP_OVERDUE) {
             throw KovaException.conflict("CANNOT_CANCEL", "Only paid orders that haven't shipped can be cancelled.");
         }
-        startRefund(o, RefundKind.PRICE_ONLY, "Cancelled by the seller: " + reason.trim(), Actor.vendor(sellerUserId), true);
+        startRefund(o, RefundKind.PRICE_ONLY, CANCELLED_BY_SELLER + reason.trim(), Actor.vendor(sellerUserId), true);
         return o;
     }
 

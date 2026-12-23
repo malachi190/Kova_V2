@@ -12,6 +12,8 @@ import { Card, Empty, Facts, Pill, StatusPill } from "@/components/market/bits";
 import { CheckWindow, DeliveryCodeCard, SellerDelivery, ShipForm, shippedHow } from "@/components/market/delivery";
 import { EvidenceUploader } from "@/components/market/evidence-uploader";
 import { Photo } from "@/components/market/photo";
+import { ReportPerson } from "@/components/market/report-person";
+import { OrderReview } from "@/components/market/reviews";
 import { PageLoading } from "@/components/require-auth";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
@@ -113,6 +115,8 @@ export function OrderView({ id, side, returning = false }: { id: string; side: S
             <Actions order={o} side={side} onChange={set} />
           </Card>
 
+          {o.status === "COMPLETED" ? <OrderReview orderId={o.id} side={side} storeName={o.storeName} /> : null}
+
           {side === "seller" && o.status === "SHIPPED" ? <SellerDelivery order={o} onChange={set} /> : null}
 
           {o.status === "DISPUTED" || (o.status === "COMPLETED" && side === "buyer") || o.status === "REFUNDING" || o.status === "REFUNDED" ? (
@@ -166,6 +170,14 @@ export function OrderView({ id, side, returning = false }: { id: string; side: S
             </Card>
           ) : side === "seller" ? (
             <Card className="text-sm text-muted-foreground">The delivery address shows here once the buyer has paid.</Card>
+          ) : null}
+          {paid ? (
+            <ReportPerson
+              context="ORDER"
+              contextId={o.id}
+              label={side === "buyer" ? "Report this seller" : "Report this buyer"}
+              title={side === "buyer" ? `What did ${o.storeName} do?` : "What did the buyer do?"}
+            />
           ) : null}
         </aside>
       </div>

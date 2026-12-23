@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { ErrorAlert } from "@/components/form";
 import { Card, Empty, Facts, Pill } from "@/components/market/bits";
 import { Photo } from "@/components/market/photo";
+import { Rating, TrustedBadge } from "@/components/market/stars";
 import { ReportListing } from "@/components/market/report-listing";
 import { PageLoading } from "@/components/require-auth";
 import { Button, buttonVariants } from "@/components/ui/button";
@@ -43,7 +44,7 @@ export function PrivateListing({ id }: { id: string }) {
   return <ListingView listing={q.data} />;
 }
 
-export function ListingView({ listing }: { listing: Listing }) {
+export function ListingView({ listing, trust }: { listing: Listing; trust?: Schemas["StoreTrust"] | null }) {
   const [shown, setShown] = useState(0);
   const photo = listing.photos[shown] ?? listing.photos[0];
   const cat = listing.category;
@@ -103,10 +104,18 @@ export function ListingView({ listing }: { listing: Listing }) {
         <Card className="grid gap-3">
           <div className="flex items-center gap-3">
             <span className="grid size-11 place-items-center rounded-2xl bg-forest font-display font-bold text-sun uppercase">{listing.store.name.charAt(0)}</span>
-            <div className="grid">
-              <Link href={`/stores/${listing.store.id}`} className="font-bold hover:underline">
-                {listing.store.name}
-              </Link>
+            <div className="grid gap-0.5">
+              <span className="flex flex-wrap items-center gap-2">
+                <Link href={`/stores/${listing.store.id}`} className="font-bold hover:underline">
+                  {listing.store.name}
+                </Link>
+                {trust?.trusted ? <TrustedBadge /> : null}
+              </span>
+              {trust?.rating != null ? (
+                <Link href={`/stores/${listing.store.id}#reviews`} className="text-sm text-muted-foreground hover:underline">
+                  <Rating rating={trust.rating} reviews={trust.reviews} />
+                </Link>
+              ) : null}
               <span className="flex items-center gap-1 text-sm text-muted-foreground">
                 <BadgeCheck className="size-4 text-leaf" aria-hidden /> Verified seller · {listing.store.completedOrders} completed{" "}
                 {listing.store.completedOrders === 1 ? "order" : "orders"}
@@ -117,6 +126,7 @@ export function ListingView({ listing }: { listing: Listing }) {
             rows={[
               ["Ships from", `${listing.city}, ${listing.state}`],
               ["Ships within", `${listing.deliveryDays} ${listing.deliveryDays === 1 ? "day" : "days"} of payment`],
+              ...(trust?.onTimePercent != null ? [["Ships on time", `${trust.onTimePercent}% of orders`] as [string, string]] : []),
               ["In stock", listing.stock],
             ]}
           />

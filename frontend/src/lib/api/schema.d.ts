@@ -412,6 +412,74 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/admin/people": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Admin: people with open reports (longest-waiting first), or the suspended ones (latest first). Up to 100. */
+        get: operations["people"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/people/{userId}/close-reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin: close the open reports without suspending. */
+        post: operations["close"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/people/{userId}/reinstate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin: lift the suspension. Listings stay paused until the seller puts them back. */
+        post: operations["reinstate"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/people/{userId}/suspend": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin: block the account. Signs them out, takes their listings off sale and closes the reports. Open orders carry on. */
+        post: operations["suspend"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/admin/reconciliation": {
         parameters: {
             query?: never;
@@ -440,6 +508,40 @@ export interface paths {
         put?: never;
         /** Run the check now, for a Lagos day (default: today so far). */
         post: operations["run"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reviews/{id}/hide": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin: take a review down. It stops counting. */
+        post: operations["hide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/admin/reviews/{id}/show": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Admin: put a review back. */
+        post: operations["show"];
         delete?: never;
         options?: never;
         head?: never;
@@ -931,7 +1033,7 @@ export interface paths {
         get?: never;
         put?: never;
         /** Report a listing to Kova. Reporting the same listing again while the first report is open changes nothing. */
-        post: operations["report"];
+        post: operations["report_1"];
         delete?: never;
         options?: never;
         head?: never;
@@ -1212,6 +1314,24 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/orders/{id}/review": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** The review of this order, for its buyer and seller. */
+        get: operations["ofOrder"];
+        /** Buyer: review a completed order, or change the review within 14 days. */
+        put: operations["write"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/orders/{id}/verify-payment": {
         parameters: {
             query?: never;
@@ -1246,6 +1366,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/v1/reports": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Report a seller, the other side of an order, or a reviewer. They aren't told. */
+        post: operations["report"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/stores/{id}": {
         parameters: {
             query?: never;
@@ -1255,6 +1392,40 @@ export interface paths {
         };
         /** A verified seller's store. Their listings: GET /listings/search?store={id}. */
         get: operations["get_2"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{id}/reviews": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A store's reviews, newest first. */
+        get: operations["ofStore"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/stores/{id}/trust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** A store's rating, badge and shipping record. */
+        get: operations["trust"];
         put?: never;
         post?: never;
         delete?: never;
@@ -1640,6 +1811,40 @@ export interface paths {
         patch: operations["updateProfile"];
         trace?: never;
     };
+    "/api/v1/vendor/reviews/{id}/reply": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Seller: reply once to a review. Everyone sees it. */
+        post: operations["reply"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/v1/vendor/trust": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Seller: your own score and what it is made of (last 12 months). */
+        get: operations["mine_3"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/v1/vendor/wallet": {
         parameters: {
             query?: never;
@@ -1923,6 +2128,10 @@ export interface components {
             /** Format: int64 */
             totalKobo: number;
         };
+        CloseReportsRequest: {
+            /** @description The reports were right, but a suspension isn't needed */
+            upheld: boolean;
+        };
         CodeSentResponse: {
             /** Format: int64 */
             expiresInSeconds: number;
@@ -2060,6 +2269,9 @@ export interface components {
             id: string;
             side: string;
             url: string;
+        };
+        HideReviewRequest: {
+            reason: string;
         };
         Item: {
             body: string;
@@ -2228,6 +2440,11 @@ export interface components {
             items: components["schemas"]["OrderView"][];
             nextCursor?: string;
         };
+        OrderReviewView: {
+            /** @description You may write or change it now */
+            canWrite: boolean;
+            review?: components["schemas"]["ReviewView"];
+        };
         OrderView: {
             /** Format: date-time */
             autoReleaseAt?: string;
@@ -2313,6 +2530,22 @@ export interface components {
             /** @enum {string} */
             status: "PENDING" | "APPROVED" | "REJECTED" | "CANCELLED";
         };
+        PersonReportView: {
+            /** @enum {string} */
+            context: "STORE" | "ORDER" | "REVIEW" | "CHAT";
+            /** Format: uuid */
+            contextId: string;
+            /** Format: date-time */
+            createdAt: string;
+            note?: string;
+            /** @enum {string} */
+            reason: "SCAM" | "OFF_KOVA_PAYMENT" | "FAKE_ITEMS" | "ABUSE" | "OTHER" | "LOST_DISPUTES";
+            /** @description For REVIEW: already taken down */
+            reviewHidden?: boolean;
+            /** @description For REVIEW: what it says */
+            reviewText?: string;
+            status: string;
+        };
         Photo: {
             /** Format: uuid */
             id: string;
@@ -2393,10 +2626,45 @@ export interface components {
         RejectRequest: {
             reason: string;
         };
+        ReplyRequest: {
+            text: string;
+        };
         ReportListingRequest: {
             note?: string;
             /** @enum {string} */
             reason: "SCAM" | "PROHIBITED" | "FAKE" | "MISLEADING" | "OFFENSIVE" | "OTHER";
+        };
+        ReportPersonRequest: {
+            /**
+             * @description Where you met them: STORE, ORDER or REVIEW
+             * @enum {string}
+             */
+            context: "STORE" | "ORDER" | "REVIEW" | "CHAT";
+            /**
+             * Format: uuid
+             * @description The store, order or review id
+             */
+            contextId: string;
+            note?: string;
+            /** @enum {string} */
+            reason: "SCAM" | "OFF_KOVA_PAYMENT" | "FAKE_ITEMS" | "ABUSE" | "OTHER" | "LOST_DISPUTES";
+        };
+        ReportedPerson: {
+            /** Format: int32 */
+            disputesLostAsBuyer: number;
+            /** Format: int32 */
+            disputesLostAsSeller: number;
+            email: string;
+            name: string;
+            reports: components["schemas"]["PersonReportView"][];
+            storeName?: string;
+            /** Format: date-time */
+            suspendedAt?: string;
+            suspendedReason?: string;
+            /** Format: uuid */
+            userId: string;
+            /** Format: uuid */
+            vendorId?: string;
         };
         RequiredReasonRequest: {
             reason: string;
@@ -2409,6 +2677,26 @@ export interface components {
         RespondRequest: {
             note: string;
             photoKeys?: string[];
+        };
+        ReviewPage: {
+            items: components["schemas"]["ReviewView"][];
+            nextCursor?: string;
+        };
+        ReviewView: {
+            comment?: string;
+            /** Format: date-time */
+            createdAt: string;
+            /** @description An admin took it down */
+            hidden: boolean;
+            /** Format: uuid */
+            id: string;
+            itemTitle: string;
+            /** Format: int32 */
+            rating: number;
+            /** Format: date-time */
+            repliedAt?: string;
+            reply?: string;
+            reviewerName: string;
         };
         RiderView: {
             buyerFirstName: string;
@@ -2502,6 +2790,24 @@ export interface components {
             /** Format: int64 */
             toShip: number;
         };
+        SellerTrust: {
+            /** Format: int32 */
+            completed: number;
+            /** Format: int32 */
+            disputesLost: number;
+            /** Format: int32 */
+            onTimePercent: number;
+            /** Format: double */
+            rating?: number;
+            /** Format: int32 */
+            reviews: number;
+            /**
+             * Format: int32
+             * @description 0 to 100; null until 5 completed orders
+             */
+            score?: number;
+            trusted: boolean;
+        };
         SharedCheckout: {
             /** Format: uuid */
             id: string;
@@ -2542,6 +2848,24 @@ export interface components {
              */
             since: string;
         };
+        StoreTrust: {
+            /**
+             * Format: int32
+             * @description Percent of the last 12 months' orders shipped by their date; null under 5 orders
+             */
+            onTimePercent?: number;
+            /**
+             * Format: double
+             * @description Average of all reviews, one decimal; null before the first
+             */
+            rating?: number;
+            /** Format: int32 */
+            reviews: number;
+            /** @description How many 1-, 2-, 3-, 4- and 5-star reviews */
+            stars: number[];
+            /** @description Kova's badge for a strong track record */
+            trusted: boolean;
+        };
         StoreView: {
             /** Format: int32 */
             completedOrders: number;
@@ -2554,6 +2878,10 @@ export interface components {
             liveListings: number;
             name: string;
             slug: string;
+        };
+        SuspendRequest: {
+            /** @description Shown to the person */
+            reason: string;
         };
         TakeDownRequest: {
             /** @description Shown to the seller */
@@ -2632,6 +2960,11 @@ export interface components {
             status: "AWAITING_APPROVAL" | "QUEUED" | "PROCESSING" | "SUCCEEDED" | "FAILED" | "REJECTED" | "REVERSED";
             /** Format: int64 */
             transferCostKobo?: number;
+        };
+        WriteReviewRequest: {
+            comment?: string;
+            /** Format: int32 */
+            rating: number;
         };
     };
     responses: never;
@@ -3251,6 +3584,96 @@ export interface operations {
             };
         };
     };
+    people: {
+        parameters: {
+            query?: {
+                queue?: "REPORTED" | "SUSPENDED";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReportedPerson"][];
+                };
+            };
+        };
+    };
+    close: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["CloseReportsRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    reinstate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
+    suspend: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                userId: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SuspendRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     recent: {
         parameters: {
             query?: never;
@@ -3289,6 +3712,54 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["Run"];
+                };
+            };
+        };
+    };
+    hide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["HideReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReviewView"];
+                };
+            };
+        };
+    };
+    show: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReviewView"];
                 };
             };
         };
@@ -3995,7 +4466,7 @@ export interface operations {
             };
         };
     };
-    report: {
+    report_1: {
         parameters: {
             query?: never;
             header?: never;
@@ -4466,6 +4937,54 @@ export interface operations {
             };
         };
     };
+    ofOrder: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["OrderReviewView"];
+                };
+            };
+        };
+    };
+    write: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["WriteReviewRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReviewView"];
+                };
+            };
+        };
+    };
     verifyPayment: {
         parameters: {
             query?: never;
@@ -4510,6 +5029,28 @@ export interface operations {
             };
         };
     };
+    report: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReportPersonRequest"];
+            };
+        };
+        responses: {
+            /** @description No Content */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+        };
+    };
     get_2: {
         parameters: {
             query?: never;
@@ -4528,6 +5069,53 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["StorePage"];
+                };
+            };
+        };
+    };
+    ofStore: {
+        parameters: {
+            query?: {
+                cursor?: string;
+                limit?: number;
+            };
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReviewPage"];
+                };
+            };
+        };
+    };
+    trust: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["StoreTrust"];
                 };
             };
         };
@@ -5171,6 +5759,52 @@ export interface operations {
                 };
                 content: {
                     "*/*": components["schemas"]["ProfileResponse"];
+                };
+            };
+        };
+    };
+    reply: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["ReplyRequest"];
+            };
+        };
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["ReviewView"];
+                };
+            };
+        };
+    };
+    mine_3: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description OK */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "*/*": components["schemas"]["SellerTrust"];
                 };
             };
         };

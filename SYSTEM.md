@@ -168,7 +168,7 @@ com.kova
  ├─ notifications  email, SMS, in-app, PDF receipts
  ├─ admin          admin endpoints, audit log, moderation
  ├─ marketplace    categories, search, storefronts, cart        (Phase 3)
- ├─ reviews        reviews, trust score, badges                 (Phase 4)
+ ├─ reviews        reviews, trust score, badge, reports about people
  └─ chat           conversations, messages, WebSocket           (Phase 5)
 ```
 
@@ -272,6 +272,7 @@ Orders carry their own deadline columns. **Sweeper jobs** pick up due rows with 
 | Reminders | every 15 min | Vendor: "ship soon". Buyer: on the expected delivery date "Got it? Confirm or report"; 4h before the check window ends "Accept or report a problem" |
 | Stuck withdrawals/refunds | every 10 min | Pending too long → query Paystack for the real status |
 | Reconciliation | daily 02:00 | Ledger vs Paystack transactions/transfers + ledger invariants → alert on mismatch |
+| Trust recount | daily 03:30 | Recount every seller's trust record, so orders older than 12 months stop counting (§16) |
 | Cleanup | daily 03:00 | Refresh tokens expired > 1 day, `processed_messages` > 30 days, sent outbox rows > 7 days (OTPs expire by themselves in Redis) |
 | Backup copy | weekly | `pg_dump` → R2 (extra copy beyond Neon's backups). **Deferred to Phase 5** with deployment: there is no production database yet |
 
@@ -594,7 +595,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 - The order goes to `DISPUTED` and auto-release is paused. The **vendor has 48h** to respond (text + images).
 - **Admin decides: full release or full refund.** Target resolution: **72h**. Decision and reason are audit-logged.
 - Returns are not tracked in v1.
-- Buyers with many lost disputes, and vendors with many lost disputes, are flagged for review.
+- Buyers with many lost disputes, and vendors with many lost disputes, are flagged for review: the **3rd lost dispute in 12 months** puts them in the admin *People* queue (§16).
 
 **Implemented (Phase 2), `com.kova.disputes`:** migration `V11__disputes.sql` (`disputes`, one per order; `dispute_evidence`).
 - Buyer: `POST /api/v1/disputes/photos/uploads` (presigned R2 upload under `disputes/<orderId>/`), `POST /api/v1/disputes` (reason, note, photo keys) → `Orders.openDispute` (order → `DISPUTED`, release paused). `GET /api/v1/orders/{id}/dispute`.
@@ -631,7 +632,7 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 | Categories | Admin-managed tree, **two levels** (category → subcategory). **Done** (Phase 3, V16) |
 | Images | Presigned upload URLs to R2. Worker makes thumbnails. Max size and type checked. **Done** (Phase 3, V18) |
 | Search | Postgres full-text (`tsvector`, GIN) + `pg_trgm` for typos. Filters: price, category, location. **Done early in Phase 2**, cursor "Load more" everywhere (`shared.web.Cursor`) |
-| Storefront | Public vendor page: listings, completed order count. **Done** (Phase 3). Rating: Phase 4 |
+| Storefront | Public vendor page: listings, completed order count. **Done** (Phase 3). Rating, badge and reviews: §16 |
 | Moderation | Report listing → admin review → remove. Banned-words list on create/update. **Done** (Phase 3, V18) |
 | Cart | One payment → one order per vendor. **Done** (Phase 3, V19, §9.1) |
 | Buyer profile | Name, addresses, order history. **Done** (Phase 3, V20, §8) |
@@ -678,8 +679,29 @@ Example: ₦25,000 item → Kova fee ₦1,025 + ₦100 = **₦1,125** → buyer 
 
 - **Reviews** only from `COMPLETED` orders, one per order.
 - **Trust score** per vendor, computed by the worker from completed orders, dispute rate, on-time shipping and ratings.
-- **Verified badge** for KYC-verified vendors with a strong track record.
+- **Verified badge** for KYC-verified vendors with a strong track record. Shown as **"Trusted seller"**, because every store already says "Verified seller" (identity checked).
 - Shown on listings and storefronts.
+
+**Implemented (Phase 4, 2026-12-23), `com.kova.reviews`:** migrations `V22__identity_suspensions.sql`, `V23__reviews_trust.sql` (`reviews`, `vendor_trust`, `user_reports`).
+
+**Reviews**
+- `GET/PUT /api/v1/orders/{id}/review` (buyer writes; seller can read), 1 to 5 stars + comment ≤ 1000. No deadline to write one; it can be changed for **14 days** after posting (`REVIEW_LOCKED`). Shown with first name and an initial ("Tunde B."), copied when written.
+- Seller replies **once**: `POST /vendor/reviews/{id}/reply`. The seller gets a bell notification for a new review, the buyer for a reply.
+- Public: `GET /stores/{id}/reviews` (cursor), `GET /stores/{id}/trust` (average, stars, badge, on-time percent once 5 orders were due).
+- An admin can hide a review and show it again (`/admin/reviews/{id}/hide|show`, audited). Hidden = not shown, not counted, not editable.
+
+**Trust score (0 to 100, last 12 months), `domain.TrustScore`**
+- Reviews 40 + disputes 30 + shipped on time 20 + volume 10. The review average starts from five neutral 4-star reviews, so one bad review can't sink a small seller. Dispute points fall to 0 at a 10% loss rate. On time = shipped by `ship_by`; paid orders the seller cancelled or never shipped count as late; a buyer's cancellation doesn't.
+- No score before 5 completed orders. The number is **private** (the seller, `GET /vendor/trust`); the public sees stars, on-time percent and the badge.
+- **Badge:** score ≥ 80, 10+ completed orders, 3+ reviews averaging ≥ 4, ≥ 90% on time, ≤ 5% disputes lost. Lost again when it stops being true. Earning it sends an email.
+- Worker queue `reviews.trust` recounts a seller **from scratch** on shipped, completed, refund, dispute-resolved and review events, plus nightly at 03:30. One recount per seller at a time (advisory lock).
+
+**Reports about people**
+- `POST /api/v1/reports` with `context` `STORE | ORDER | REVIEW` + id; Kova works out who it is about (on an order: the other side). Reasons `SCAM | OFF_KOVA_PAYMENT | FAKE_ITEMS | ABUSE | OTHER`. One open report per reporter, person and place; 10 an hour. As with listings, a report never does anything by itself.
+- Kova files `LOST_DISPUTES` itself (§13).
+- Admin `/api/v1/admin/people`: reported and suspended people with their history and lost disputes. **Close** (upheld or nothing wrong) or **suspend** with a reason.
+- **Suspension** (`identity.api.AccountSuspensions`, `users.status = DISABLED`): signed out everywhere, no sign-in, store page gone, listings paused by the worker, reason emailed. Paid orders carry on by the usual rules (ship deadline, auto-release, refunds). Reinstating leaves listings paused. Not for admins. An access token already issued works for up to 15 minutes, but can't publish.
+- Web: reviews and badge on `/stores/[id]` and the listing page, review form and reply on the order page, *Your reputation* on `/seller`, *Report this seller / buyer / review*, `/admin/people`.
 
 ---
 
@@ -890,8 +912,8 @@ Owner decisions (2026-12-18): categories are a **two-level** admin-managed tree 
 - Payout account change (email code + admin review + security email)
 - SSR public pages, PWA
 
-### Phase 4: Trust
-- Reviews, trust score, verified badge, reports about people (listing reports: done in Phase 3, §15)
+### Phase 4: Trust (built, waiting for the owner's browser test)
+Done 2026-12-23 (§16): reviews with replies, trust score, Trusted seller badge, reports about people, account suspension. Defaults chosen while building (weights, badge thresholds, 14-day edit window, private score, 3 lost disputes) are the owner's to change.
 
 ### Phase 5: Chat
 - WebSocket/STOMP chat, off-app contact detection and flagging

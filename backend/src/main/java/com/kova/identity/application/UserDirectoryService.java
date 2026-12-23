@@ -2,7 +2,9 @@ package com.kova.identity.application;
 
 import com.kova.identity.api.UserDirectory;
 import com.kova.shared.contact.EmailAddress;
+import com.kova.identity.domain.BuyerProfile;
 import com.kova.identity.domain.User;
+import com.kova.identity.infrastructure.BuyerProfileRepository;
 import com.kova.identity.infrastructure.UserRepository;
 import java.util.Optional;
 import java.util.UUID;
@@ -14,9 +16,11 @@ import org.springframework.transaction.annotation.Transactional;
 class UserDirectoryService implements UserDirectory {
 
     private final UserRepository users;
+    private final BuyerProfileRepository profiles;
 
-    UserDirectoryService(UserRepository users) {
+    UserDirectoryService(UserRepository users, BuyerProfileRepository profiles) {
         this.users = users;
+        this.profiles = profiles;
     }
 
     @Override
@@ -35,8 +39,15 @@ class UserDirectoryService implements UserDirectory {
         }
     }
 
+    @Override
+    @Transactional(readOnly = true)
+    public String publicName(UUID userId) {
+        String[] parts = profiles.findById(userId).map(BuyerProfile::displayName).orElse("Kova buyer").strip().split("\\s+");
+        return parts.length == 1 ? parts[0] : parts[0] + " " + parts[parts.length - 1].charAt(0) + ".";
+    }
+
     private static UserSummary summary(User u) {
         return new UserSummary(u.id(), u.email(), u.phone(), u.isPhoneVerified(),
-                u.roles().stream().map(Enum::name).collect(Collectors.toUnmodifiableSet()));
+                u.roles().stream().map(Enum::name).collect(Collectors.toUnmodifiableSet()), u.isActive());
     }
 }

@@ -3,7 +3,7 @@ import { Suspense } from "react";
 import { PageLoading } from "@/components/require-auth";
 import { ListingView, PrivateListing } from "@/components/market/listing-view";
 import { ListingCard } from "@/components/market/listing-card";
-import { listing, search } from "@/lib/server/public-api";
+import { listing, search, storeTrust } from "@/lib/server/public-api";
 
 export async function generateMetadata({ params }: PageProps<"/listings/[id]">): Promise<Metadata> {
   const l = await listing((await params).id);
@@ -25,7 +25,7 @@ async function Listing({ params }: { params: Promise<{ id: string }> }) {
   if (!l) return <PrivateListing id={id} />;
   return (
     <>
-      <ListingView listing={l} />
+      <ListingView listing={l} trust={await storeTrust(l.store.id)} />
       <Suspense fallback={null}>
         <MoreLikeThis id={l.id} category={l.category.slug} name={l.category.name} />
       </Suspense>

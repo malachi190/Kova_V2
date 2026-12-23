@@ -127,3 +127,14 @@ export function usePayoutChanges(decided: boolean) {
     },
   });
 }
+
+export function useReportedPeople(queue: "REPORTED" | "SUSPENDED") {
+  return useQuery({
+    queryKey: ["admin", "people", queue],
+    queryFn: async () => {
+      const { data, error } = await api.GET("/api/v1/admin/people", { params: { query: { queue } } });
+      if (error) throw error;
+      return data;
+    },
+  });
+}
